@@ -7,12 +7,14 @@ local HARM = "{F23B-AGM88G}"
 local tasks = { [1] = 11, [2] = 10, [3] = 18, [4] = 19 }
 -- The SEAD preset also lists task 29 (SEAD), so the mission editor offers it for SEAD groups.
 local sead_tasks = { [1] = 29, [2] = 11, [3] = 10, [4] = 18, [5] = 19 }
+-- Campaign generators look up CAP, SEAD and DEAD by name. DCS shows displayName.
 
 local unitPayloads = {
     ["name"] = "F-23B",
     ["payloads"] = {
         [1] = {
-            ["name"] = "Air Superiority (2x AIM-9X Block II + 3x AIM-424 MALICE)",
+            ["name"] = "CAP",
+            ["displayName"] = "Air Superiority (2x AIM-9X Block II + 3x AIM-424 MALICE)",
             ["pylons"] = {
                 [1] = { ["CLSID"] = AIM9X, ["num"] = 1 },
                 [2] = { ["CLSID"] = MALICE, ["num"] = 2 },
@@ -42,7 +44,8 @@ local unitPayloads = {
             ["tasks"] = tasks
         },
         [4] = {
-            ["name"] = "SEAD (2x AIM-9X Block II + 2x AIM-424 MALICE + 3x AGM-88G)",
+            ["name"] = "SEAD",
+            ["displayName"] = "SEAD (2x AIM-9X Block II + 2x AIM-424 MALICE + 3x AGM-88G)",
             ["pylons"] = {
                 [1] = { ["CLSID"] = AIM9X, ["num"] = 1 },
                 [2] = { ["CLSID"] = HARM, ["num"] = 2 },
@@ -53,6 +56,20 @@ local unitPayloads = {
                 [7] = { ["CLSID"] = AIM9X, ["num"] = 9 }
             },
             ["tasks"] = sead_tasks
+        },
+        [5] = {
+            ["name"] = "DEAD",
+            ["displayName"] = "DEAD (2x AIM-9X Block II + 2x AIM-424 MALICE + 3x AGM-88G)",
+            ["pylons"] = {
+                [1] = { ["CLSID"] = AIM9X, ["num"] = 1 },
+                [2] = { ["CLSID"] = HARM, ["num"] = 2 },
+                [3] = { ["CLSID"] = HARM, ["num"] = 3 },
+                [4] = { ["CLSID"] = MALICE, ["num"] = 4 },
+                [5] = { ["CLSID"] = MALICE, ["num"] = 6 },
+                [6] = { ["CLSID"] = HARM, ["num"] = 7 },
+                [7] = { ["CLSID"] = AIM9X, ["num"] = 9 }
+            },
+            ["tasks"] = { 29 }
         }
     },
     ["unitType"] = "F-23B"

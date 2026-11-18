@@ -129,11 +129,16 @@ local function check(p)
     return counts
 end
 local presets=dofile(root..'/UnitPayloads/F-23B.lua').payloads
-assert(check(presets[1])[malice]==3 and check(presets[1])[ir]==2)
+local cap=check(presets[1])
+assert(presets[1].name=='CAP' and cap[malice]==3 and cap[ir]==2 and not cap[harm])
 assert(check(presets[2])[amraam]==3 and check(presets[2])[ir]==2)
 assert(check(presets[3])[ir]==2)
 local sead=check(presets[4])
+assert(presets[4].name=='SEAD' and presets[4].tasks[1]==29)
 assert(sead[harm]==3 and sead[malice]==2 and sead[ir]==2)
+local dead=check(presets[5])
+assert(presets[5].name=='DEAD' and presets[5].tasks[1]==29)
+assert(dead[harm]==3 and dead[malice]==2 and dead[ir]==2)
 if arg[1] then
     dofile(arg[1]); local players=0
     for _,c in pairs(mission.coalition) do

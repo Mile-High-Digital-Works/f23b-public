@@ -40,7 +40,8 @@ class SetupTests(unittest.TestCase):
         files[setup.DOCS + '/LICENSE'] = b'fixture license'
         files[setup.DOCS + '/known-installations.json'] = json.dumps({'releases': [
             {'source_commit': setup.OCTOBER_3_RELEASE, 'files': self.old_files}]}).encode()
-        release = dict(files={n: installer.sha(b) for n, b in files.items()},
+        release = dict(name='F-23B-' + setup.RELEASE_VERSION,
+                       files={n: installer.sha(b) for n, b in files.items()},
                        corresponding_source_commit='fixture')
         files[setup.MANIFEST] = json.dumps(release).encode()
         self.payload_files = files
@@ -60,8 +61,48 @@ class SetupTests(unittest.TestCase):
     def run_action(self, action):
         return installer.run(action, self.dcs, self.package)
 
+    def test_verify_manual_install_is_read_only(self):
+        with zipfile.ZipFile(self.archive) as package:
+            package.extractall(self.profile)
+        (self.dcs / 'autoupdate.cfg').write_text('{"version": "fixture"}')
+        self.cockpit.write_bytes(b'fixture cockpit' + setup.HOOK)
+        fixture = self.dcs.parent
+        before = {p: p.read_bytes() for p in fixture.rglob('*') if p.is_file()}
+        with patch.object(installer, 'ensure_closed', side_effect=AssertionError):
+            report = setup.verify_installation(self.dcs, self.profile, self.archive)
+        self.assertIn(f'Profile: {self.profile}', report)
+        self.assertIn(f'Installed release: F-23B-{setup.RELEASE_VERSION}', report)
+        self.assertIn(f'Files match: {len(self.payload_files)}/{len(self.payload_files)}', report)
+        self.assertIn('DCS version: fixture\nHelper expects DCS: fixture', report)
+        self.assertIn('Helper compatibility: binaries match', report)
+        self.assertEqual({p: p.read_bytes() for p in fixture.rglob('*') if p.is_file()}, before)
+        self.assertFalse(self.state.exists())
+
+    def test_verify_reports_missing_modified_and_mismatched_binaries(self):
+        self.setup_action('install')
+        modified = 'Mods/aircraft/F-23B/entry.lua'
+        missing = 'Mods/aircraft/F-23B-Player/entry.lua'
+        hornet = 'Mods/aircraft/FA-18C/bin/FA18C.dll'
+        (self.profile / modified).write_bytes(b'personal changes')
+        (self.profile / missing).unlink()
+        (self.dcs / hornet).write_bytes(b'different DCS build')
+        record = (self.state / 'receipt.json').read_bytes()
+        report = setup.verify_installation(self.dcs, self.profile, self.archive)
+        self.assertIn('Missing: 1\n  ' + missing, report)
+        self.assertIn('Modified: 1\n  ' + modified, report)
+        self.assertIn('Helper compatibility: binaries differ\n  ' + hornet, report)
+        self.assertEqual((self.profile / modified).read_bytes(), b'personal changes')
+        self.assertFalse((self.profile / missing).exists())
+        self.assertEqual((self.state / 'receipt.json').read_bytes(), record)
+
+    def test_verify_handles_empty_profile(self):
+        report = setup.verify_installation(self.dcs, self.profile, self.archive)
+        self.assertIn('Installed release: unknown', report)
+        self.assertIn(f'Files match: 0/{len(self.payload_files)}', report)
+        self.assertIn(f'Missing: {len(self.payload_files)}', report)
+
     def test_complete_install_repair_remove_preserves_user_files(self):
-        pin = Path(__file__).resolve().parents[2] / 'config/releases/release-v1.5.2.json'
+        pin = Path(__file__).resolve().parents[2] / 'config/releases' / f'release-{setup.RELEASE_VERSION}.json'
         self.assertEqual(json.loads(pin.read_text())['name'], 'F-23B-' + setup.RELEASE_VERSION)
         self.setup_action('install')
         record = self.state / 'receipt.json'

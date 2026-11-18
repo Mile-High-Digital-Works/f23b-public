@@ -25,7 +25,7 @@ bool unlimited_fuel{};
 double finite_or(double value,double fallback=0) {return std::isfinite(value)?value:fallback;}
 void reset_adapter(bool ground) {
     runtime=RuntimeState{};
-    runtime.input.gear_down=ground;
+    runtime.input.gear_extension=ground?1.:0.;
     runtime.body.weight_on_wheels=ground;
     runtime.suspension_compression.fill(ground?.1:0.);
     runtime.input.throttle_left=runtime.input.throttle_right=ground?0:.775;
@@ -36,11 +36,11 @@ template<class Write> void write_control_arguments(std::size_t count,Write write
     const auto& c=runtime.output.controls;
     // Project surface travel: full command is 0.4 rad in bridge_model.cpp.
     // Channels are the existing exterior model's animation arguments.
-    const std::array<double,10> values={c.flap,c.flap,c.left_aileron,c.right_aileron,
+    const std::array<double,8> values={c.left_aileron,c.right_aileron,
         c.left_elevon_rad/.4,c.right_elevon_rad/.4,c.left_rudder,c.right_rudder,
         c.leading_edge_flap,c.leading_edge_flap};
     for(std::size_t i=0;i<values.size();++i)
-        if(9+i<count)write(9+i,static_cast<float>(std::clamp(finite_or(values[i]),-1.,1.)));
+        if(11+i<count)write(11+i,static_cast<float>(std::clamp(finite_or(values[i]),-1.,1.)));
 }
 }
 void own_ed_fm_set_atmosphere(double altitude,double,double sound,double density,double,double,double,double) {
@@ -93,13 +93,8 @@ void own_ed_fm_set_command(int command,float value) {
     if(command==1032||command==1033||command==1034) {
         runtime.keyboard_throttle_rate=command==1032?1.:(command==1033?-1.:0.);return;
     }
-    struct Switch {int toggle,on,off;bool* destination;};
-    const Switch switches[]={{68,431,430,&i.gear_down},{72,146,145,&i.landing_flaps},{-1,74,75,&i.wheel_brake}};
-    for(const auto& s:switches) {
-        if(command==s.toggle)*s.destination=!*s.destination;
-        else if(command==s.on)*s.destination=true;
-        else if(command==s.off)*s.destination=false;
-    }
+    if(command==74)i.wheel_brake=true;
+    else if(command==75)i.wheel_brake=false;
 }
 void own_ed_fm_simulate(double dt) {
     if(!std::isfinite(dt)||dt<0){runtime.output={};return;}

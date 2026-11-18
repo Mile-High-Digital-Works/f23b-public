@@ -21,14 +21,14 @@ struct PilotInput {
     double pitch{},roll{},yaw{},throttle_left{},throttle_right{};
     bool analog_pitch{true},analog_roll{true},analog_yaw{true};
     bool engine_left_running{},engine_right_running{};
-    bool gear_down{},landing_flaps{},wheel_brake{};
-    double speedbrake{};
+    bool wheel_brake{};
+    double speedbrake{},gear_extension{},flap_extension{};
 };
 struct EngineOutput { double thrust_n{},fuel_flow_kg_s{};bool combustion{}; };
 struct ControlOutput {
     double pitch_command{},roll_command{},yaw_command{};
     double left_elevon_rad{},right_elevon_rad{},left_aileron{},right_aileron{},left_rudder{},right_rudder{};
-    double flap{},leading_edge_flap{},angle_of_attack_limit_deg{},roll_rate_limit_rad_s{};
+    double leading_edge_flap{},angle_of_attack_limit_deg{},roll_rate_limit_rad_s{};
     bool g_limiter_active{},alpha_limiter_active{};
 };
 struct Output {
@@ -45,7 +45,7 @@ public:
     Output step(double,const Atmosphere&,const MassState&,const BodyState&,const PilotInput&) noexcept;
 private:
     Output output_{};
-    double last_pitch_command_{},last_roll_command_{},last_yaw_command_{},flap_position_{};
+    double last_pitch_command_{},last_roll_command_{},last_yaw_command_{},leading_edge_flap_position_{};
     double airborne_yaw_time_s_{.5};
     bool low_speed_recovery_{};
 };

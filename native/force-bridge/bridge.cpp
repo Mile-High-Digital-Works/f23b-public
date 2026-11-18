@@ -114,9 +114,15 @@ void draw_native(float* arguments, std::size_t count) {
         const double shown = arguments[2] * f23b::bridge::nose_wheel_yaw(native_yaw, ground_speed()) / native_yaw;
         arguments[2] = static_cast<float>(std::clamp(shown, -1.0, 1.0));
     }
-    // Read native flap input before presenting the controls that actually
-    // generate the independent model's forces. Engines/gear/bays stay native.
-    if (arguments && count > 10) runtime.input.landing_flaps = arguments[9] > 0.5f;
+    // Native right/left flap positions also drive the exterior model.
+    // Use their mean for the existing combined lift and drag terms.
+    constexpr std::size_t right_flap_argument = 9;
+    constexpr std::size_t left_flap_argument = 10;
+    if (arguments && count > left_flap_argument) {
+        const double right = std::clamp(finite_or(arguments[right_flap_argument]), 0.0, 1.0);
+        const double left = std::clamp(finite_or(arguments[left_flap_argument]), 0.0, 1.0);
+        runtime.input.flap_extension = (right + left) * 0.5;
+    }
     // Hornet exterior argument 21 is the deployed speedbrake fraction.
     // Read it after the native draw callback so automatic retraction also removes drag.
     constexpr std::size_t speedbrake_argument = 21;
@@ -136,7 +142,17 @@ double shake_for_active_forces() {
 void simulate_native_engines(double dt) {
     native_simulate(dt);
     runtime.internal_fuel_kg = std::max(0.0, native_fuel());
-    runtime.input.gear_down = native_parameter(ED_FM_SUSPENSION_0_GEAR_POST_STATE) > 0.5;
+    // Scale the existing full-gear drag by the three native extension fractions.
+    // A stuck leg contributes drag even if the other two have retracted.
+    constexpr std::array gear_state_parameters{
+        ED_FM_SUSPENSION_0_GEAR_POST_STATE,
+        ED_FM_SUSPENSION_1_GEAR_POST_STATE,
+        ED_FM_SUSPENSION_2_GEAR_POST_STATE
+    };
+    double gear_extension = 0.0;
+    for (const auto parameter : gear_state_parameters)
+        gear_extension += std::clamp(finite_or(native_parameter(parameter)), 0.0, 1.0);
+    runtime.input.gear_extension = gear_extension / gear_state_parameters.size();
     runtime.input.wheel_brake = native_parameter(ED_FM_SUSPENSION_1_RELATIVE_BRAKE_MOMENT) > 0.1;
     // Native engines own spool, combustion and base fuel burn. The independent
     // core supplies aerodynamics/FCS. Thrust-linked extra burn is applied below.

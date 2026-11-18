@@ -26,7 +26,7 @@ inline void record_fit_sample(double time, double dt, const perf::Output& aero) 
     vector(b.velocity_body_m_s); vector(b.wind_body_m_s); vector(b.angular_rate_rad_s);
     out << ',' << b.angle_of_attack_rad << ',' << b.sideslip_rad << ',' << b.roll_rad << ',' << b.normal_load_g << ',' << b.altitude_agl_m << ',' << b.weight_on_wheels
         << ',' << i.pitch << ',' << i.roll << ',' << i.yaw << ',' << i.analog_pitch << ',' << i.analog_roll << ',' << i.analog_yaw
-        << ',' << i.gear_down << ',' << i.speedbrake << ',' << i.landing_flaps << ',' << i.wheel_brake;
+        << ',' << i.gear_extension << ',' << i.speedbrake << ',' << i.flap_extension << ',' << i.wheel_brake;
     vector(aero.force_n); vector(aero.moment_n_m);
     out << ',' << aero.controls.pitch_command << ',' << aero.controls.roll_command << ',' << aero.controls.yaw_command << ',' << aero.controls.left_elevon_rad << ',' << aero.controls.right_elevon_rad;
     vector(runtime.world_position); vector(runtime.world_velocity);

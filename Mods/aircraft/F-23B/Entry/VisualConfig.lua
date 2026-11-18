@@ -3,7 +3,7 @@
 -- compiled assets are separate build inputs and must be present for packaging.
 return {
     content_class = "RELEASE_RUNTIME",
-    package_version = "1.5.2",
+    package_version = "1.6",
     display_name = "F-23B Black Widow II",
     exterior_shape = "F-23B",
     cockpit_shape = "F-23B-cockpit",

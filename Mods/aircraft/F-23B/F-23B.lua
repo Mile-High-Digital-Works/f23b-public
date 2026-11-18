@@ -563,7 +563,9 @@ local aircraft = {
         25, 26, 38, 84, 85, 88, 89, 90,
         101, 102, 103, 190, 191, 192, 193, 210, 274, 336, 350,
         -- Bay doors, gun door, IR reference and the three HARM trapezes.
-        1009, 1010, 1013, 1018, 1019, 1020
+        1009, 1010, 1013, 1018, 1019, 1020,
+        -- Custom exterior nozzles and the formation/position/strobe light gate.
+        1011, 1012, 1021
     },
     ColdStartDefaultControls = {
         [15] = -1.0, [16] = -1.0, [9] = 1.0, [10] = 1.0,

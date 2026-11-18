@@ -17,12 +17,25 @@ void native_body(double,double,double,double,double,double,double,double,double,
                  double,double,double,double,double,double,double,double,double,double,double) {}
 void native_start() {}
 void native_simulation(double) {}
-double native_value(unsigned) { return 0.; }
+std::array<double,3> gear_positions{};
+double native_value(unsigned index) {
+    switch(index) {
+    case ED_FM_SUSPENSION_0_GEAR_POST_STATE: return gear_positions[0];
+    case ED_FM_SUSPENSION_1_GEAR_POST_STATE: return gear_positions[1];
+    case ED_FM_SUSPENSION_2_GEAR_POST_STATE: return gear_positions[2];
+    default: return 0.;
+    }
+}
 double native_fuel_value() { return 1000.; }
 float brake_position{};
+std::array<float,2> flap_positions{};
 int last_command{};
 void native_command(int command,float) { last_command=command; }
 void native_draw_state(float* args,std::size_t count) {
+    if(args&&count>10) {
+        args[9]=flap_positions[0];
+        args[10]=flap_positions[1];
+    }
     if(args&&count>21)args[21]=brake_position;
 }
 int main() {
@@ -52,7 +65,7 @@ int main() {
         {b.angular_rate_rad_s.x,b.angular_rate_rad_s.y,b.angular_rate_rad_s.z},
         {m.inertia_kg_m2.x,m.inertia_kg_m2.y,m.inertia_kg_m2.z},a.density_kg_m3,a.speed_of_sound_m_s,
         m.mass_kg,b.angle_of_attack_rad,b.sideslip_rad,core::sdk_pitch_rad,b.roll_rad,b.normal_load_g,b.weight_on_wheels};
-    const auto expected=core::evaluate(fitted_parameters(),state,{u.pitch,u.roll,u.yaw,double(u.speedbrake),double(u.gear_down),double(u.landing_flaps)});
+    const auto expected=core::evaluate(fitted_parameters(),state,{u.pitch,u.roll,u.yaw,u.speedbrake,u.gear_extension,u.flap_extension});
     const auto actual=runtime.model.step(.006,a,m,b,u);
     check(expected.valid,"candidate state must be valid");
     check(actual.force_n.x==expected.force.x&&actual.force_n.y==expected.force.y&&actual.force_n.z==expected.force.z,"bridge force matches the calibrated core");
@@ -148,8 +161,67 @@ int main() {
     start();
     simulate(.01);
     check(runtime.input.speedbrake==0,"aircraft restart clears the previous brake sample");
+    runtime.atmosphere={.9,322,4572};
+    runtime.body.velocity_body_m_s={180,0,0};
+    const auto force_for_gear=[&](std::array<double,3> positions) {
+        gear_positions=positions;
+        simulate(.01);
+        return runtime.output.force_n.x;
+    };
+    const auto gear_up=force_for_gear({0,0,0});
+    const auto gear_down=force_for_gear({1,1,1});
+    check(gear_down<gear_up,"fully extended gear adds drag");
+    const auto gear_delta=gear_down-gear_up;
+    check(std::abs(force_for_gear({0,1,1})-(gear_up+2.*gear_delta/3.))<1e-8,
+          "both mains add drag when the nose gear is stuck up");
+    check(std::abs(force_for_gear({1,0,0})-(gear_up+gear_delta/3.))<1e-8,
+          "a nose leg stuck down adds only its share of gear drag");
+    check(std::abs(force_for_gear({1,.5,1})-(gear_up+2.5*gear_delta/3.))<1e-8,
+          "a main leg stuck in transit contributes partial drag");
+    check(std::abs(force_for_gear({std::numeric_limits<double>::quiet_NaN(),2.,-1.})
+          -(gear_up+gear_delta/3.))<1e-8,"invalid leg positions do not distort the other legs");
+    command(430,1);
+    check(last_command==430&&force_for_gear({0,0,1})<gear_up,
+          "the retract command reaches the Hornet without removing drag from a stuck main");
+    check(force_for_gear({0,0,0})==gear_up,"gear drag clears when all native legs retract");
+    brake_position=0;
+    const auto output_for_flaps=[&](std::array<float,2> positions) {
+        flap_positions=positions;
+        draw(args.data(),args.size());
+        simulate(.01);
+        return runtime.output;
+    };
+    const auto clean_flaps=output_for_flaps({0,0});
+    const auto right_flap_only=output_for_flaps({1,0});
+    check(right_flap_only.lift_coefficient>clean_flaps.lift_coefficient
+          &&right_flap_only.drag_coefficient>clean_flaps.drag_coefficient,
+          "one deployed native flap adds lift and drag");
+    check(args[9]==1&&args[10]==0,"a stuck flap retains its own position in the exterior model");
+    const auto left_flap_only=output_for_flaps({0,1});
+    check(left_flap_only.lift_coefficient==right_flap_only.lift_coefficient
+          &&left_flap_only.drag_coefficient==right_flap_only.drag_coefficient,
+          "either deployed flap makes the same contribution to total lift and drag");
+    const auto full_flaps=output_for_flaps({1,1});
+    check(full_flaps.lift_coefficient>right_flap_only.lift_coefficient
+          &&full_flaps.drag_coefficient>right_flap_only.drag_coefficient,
+          "a stuck flap reduces lift and drag compared with both flaps deployed");
+    const auto partial_flaps=output_for_flaps({.25f,.75f});
+    check(partial_flaps.lift_coefficient==right_flap_only.lift_coefficient
+          &&partial_flaps.drag_coefficient==right_flap_only.drag_coefficient,
+          "actual partial flap travel reaches the force model");
+    command(145,1);
+    simulate(.01);
+    check(last_command==145&&runtime.output.lift_coefficient==partial_flaps.lift_coefficient,
+          "flap retraction input reaches the Hornet without preempting native flap travel");
+    const auto invalid_flap=output_for_flaps({std::numeric_limits<float>::quiet_NaN(),2});
+    check(invalid_flap.lift_coefficient==right_flap_only.lift_coefficient,
+          "non-finite and out-of-range flap positions cannot corrupt lift");
+    check(output_for_flaps({0,0}).lift_coefficient==clean_flaps.lift_coefficient,
+          "native retraction clears the extra lift");
     SetEnvironmentVariableW(L"F23B_SAVED_GAMES",nullptr);
     std::filesystem::remove_all(profile);
     std::cout<<"NATIVE SPEEDBRAKE PASS: deployment, automatic retraction, input forwarding, invalid samples and reset\n";
+    std::cout<<"NATIVE GEAR PASS: independent leg positions, drag interpolation, retraction and input forwarding\n";
+    std::cout<<"NATIVE FLAPS PASS: individual draw positions, partial lift and drag, and input forwarding\n";
     std::cout<<"INDEPENDENT BRIDGE PASS: SDK state/control mapping, exact force/moment, native propulsion, rest output\n";
 }

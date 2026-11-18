@@ -64,6 +64,10 @@ Setup keeps your controls, missions and unrelated liveries.
 If setup finds a changed supplied file, move it to a backup location before continuing.
 Run **Install / Repair** again to restore the supplied file.
 
+Use **Verify Install** to check your selected profile against the known release files and compare your DCS binaries with the helper requirements. Select **Copy Results** to share the read-only report.
+
+Select **Campaign Setup** for Retribution instructions. With a manual install, open [Campaign Setup](docs/CAMPAIGNS.md) in `F-23B-docs/docs`. Download the optional Retribution companion from the same release as the aircraft.
+
 ## Switching methods
 
 Setup adopts an unchanged manual install when its complete file set matches a known release.

@@ -18,7 +18,7 @@ import zipfile
 import native_patch
 
 MODULES = ('F-23B', 'F-23B-Player')
-RELEASE_VERSION = 'v1.5.2'
+RELEASE_VERSION = 'v1.6'
 STATE = '.f23b-install'  # Earlier releases kept their receipt in the DCS profile.
 DOCS = 'F-23B-docs'
 MANIFEST = DOCS + '/release.json'
@@ -169,13 +169,92 @@ def is_admin():
     return bool(ctypes.windll.shell32.IsUserAnAdmin())
 
 
-def perform(action, dcs, profile, archive, request_elevation=False, receipt_dir=None):
-    native_patch.ensure_closed()
+def selected_folders(dcs, profile):
     dcs, profile = dcs.resolve(strict=True), profile.resolve(strict=True)
     if dcs == profile or profile.is_relative_to(dcs) or dcs.is_relative_to(profile):
         raise ValueError('Choose the DCS game folder and a separate Saved Games DCS profile')
     if not (profile / 'Config').is_dir() and not (profile / 'Logs').is_dir():
         raise ValueError('Choose your Saved Games DCS profile (the folder containing Config or Logs)')
+    return dcs, profile
+
+
+def verify_installation(dcs, profile, archive):
+    dcs, profile = selected_folders(dcs, profile)
+    requirements = DOCS + '/dcs-requirements.json'
+    catalog_path = DOCS + '/known-installations.json'
+    with zipfile.ZipFile(archive) as package:
+        manifest = package.read(MANIFEST)
+        release = json.loads(manifest)
+        bundled_requirements = package.read(requirements)
+        catalog = json.loads(package.read(catalog_path))['releases']
+    bundled = dict(name=release['name'], files={**release['files'], MANIFEST: native_patch.sha(manifest)})
+
+    try:
+        regular_tree(profile / MANIFEST, recursive=False)
+        installed_manifest = native_patch.sha((profile / MANIFEST).read_bytes())
+    except (OSError, ValueError):
+        installed_manifest = None
+    installed = next((item for item in [bundled, *catalog]
+                      if installed_manifest and item['files'].get(MANIFEST) == installed_manifest), None)
+    reference = installed or bundled
+    expected = reference['files']
+    payload_roots(expected)
+
+    report = ['F-23B installation check', f'Profile: {profile}', f'DCS folder: {dcs}']
+    report.append(f'Installed release: {installed["name"]}' if installed else
+                  'Installed release: unknown (missing or unrecognized release manifest)')
+    report.append(f'Compared with: {reference["name"]}')
+    differences = {'Missing': [], 'Modified': [], 'Unreadable or linked': []}
+    for name, checksum in sorted(expected.items()):
+        path = profile / name
+        try:
+            regular_tree(path, recursive=False)
+            digest = native_patch.sha(path.read_bytes())
+        except FileNotFoundError:
+            differences['Missing'].append(name)
+        except (OSError, ValueError):
+            differences['Unreadable or linked'].append(name)
+        else:
+            if digest != checksum:
+                differences['Modified'].append(name)
+
+    matched = len(expected) - sum(len(files) for files in differences.values())
+    report.append(f'Files match: {matched}/{len(expected)}')
+    for heading, files in differences.items():
+        report.append(f'{heading}: {len(files)}')
+        if len(files) < len(expected):
+            report.extend('  ' + name for name in files)
+
+    try:
+        updater = json.loads((dcs / 'autoupdate.cfg').read_text(encoding='utf-8-sig'))
+        dcs_version = updater.get('version') if isinstance(updater, dict) else None
+    except (OSError, ValueError):
+        dcs_version = None
+    report.append(f'DCS version: {dcs_version or "Unreported"}')
+    try:
+        if reference is bundled:
+            config = json.loads(bundled_requirements)
+        else:
+            path = profile / requirements
+            regular_tree(path, recursive=False)
+            data = path.read_bytes()
+            if native_patch.sha(data) != expected.get(requirements):
+                raise ValueError('The installed DCS requirements file differs from the release.')
+            config = json.loads(data)
+        report.append(f'Helper expects DCS: {config["version"]}')
+        mismatches = check_dcs(dcs, config)
+    except (OSError, ValueError) as exc:
+        report.append(f'Helper compatibility: unavailable ({exc})')
+    else:
+        report.append('Helper compatibility: binaries differ' if mismatches else
+                      'Helper compatibility: binaries match')
+        report.extend('  ' + name for name in mismatches)
+    return '\n'.join(report)
+
+
+def perform(action, dcs, profile, archive, request_elevation=False, receipt_dir=None):
+    native_patch.ensure_closed()
+    dcs, profile = selected_folders(dcs, profile)
     regular_tree(profile / 'Mods/aircraft', recursive=False)
     regular_tree(profile / 'Liveries/F-23B', recursive=False)
     state = receipt_dir if receipt_dir is not None else receipt_directory(profile)
@@ -360,6 +439,35 @@ def defaults():
     return dcs, str(profile)
 
 
+def show_copyable_text(root, title, report, copy_label='Copy Results'):
+    import tkinter as tk
+    from tkinter import ttk
+
+    dialog = tk.Toplevel(root)
+    dialog.title(title)
+    dialog.transient(root)
+    dialog.rowconfigure(0, weight=1)
+    dialog.columnconfigure(0, weight=1)
+    text = tk.Text(dialog, width=84, height=18, wrap='word', padx=10, pady=8)
+    scroll = ttk.Scrollbar(dialog, orient='vertical', command=text.yview)
+    text.configure(yscrollcommand=scroll.set)
+    text.grid(row=0, column=0, sticky='nsew')
+    scroll.grid(row=0, column=1, sticky='ns')
+    text.insert('1.0', report)
+    text.configure(state='disabled')
+
+    def copy():
+        root.clipboard_clear()
+        root.clipboard_append(report)
+        copy_button.configure(text='Copied')
+
+    actions = ttk.Frame(dialog, padding=8)
+    actions.grid(row=1, column=0, columnspan=2, sticky='e')
+    copy_button = ttk.Button(actions, text=copy_label, command=copy)
+    copy_button.pack(side='left', padx=(0, 8))
+    ttk.Button(actions, text='Close', command=dialog.destroy).pack(side='left')
+
+
 def gui(archive):
     import tkinter as tk
     from tkinter import filedialog, messagebox, ttk
@@ -386,23 +494,37 @@ def gui(archive):
                 field.insert(0, folder)
         ttk.Button(frame, text='Browse…', command=browse).grid(row=3 + row * 2, column=1, padx=(10, 0), pady=(4, 12))
         entries.append(entry)
-    ttk.Label(frame, wraplength=550, text='Requires an installed, activated F/A-18C Hornet. Close DCS before continuing. Tested connection: DCS 2.9.31.29434. Other DCS builds install with the version-dependent connection disabled.\n\n' + f'Installs the same files as F-23B-{RELEASE_VERSION}.zip. Administrator permission is requested only to remove game-file changes from earlier releases.').grid(row=6, column=0, columnspan=2, sticky='w', pady=(0, 18))
+    ttk.Label(frame, wraplength=550, text='Requires an installed, activated F/A-18C Hornet. Close DCS before installing, repairing or removing. Tested connection: DCS 2.9.31.29434. Other DCS builds install with the version-dependent connection disabled.\n\n' + f'Installs the same files as F-23B-{RELEASE_VERSION}.zip. Administrator permission is requested only to remove game-file changes from earlier releases.').grid(row=6, column=0, columnspan=2, sticky='w', pady=(0, 18))
     status = tk.StringVar(value='Ready. No separate Python installation is needed.')
     ttk.Label(frame, textvariable=status, wraplength=550).grid(row=8, column=0, columnspan=2, sticky='w', pady=(16, 0))
     results = queue.Queue()
     busy = False
+
+    def campaign_setup():
+        try:
+            with zipfile.ZipFile(archive) as package:
+                guide = package.read(DOCS + '/docs/CAMPAIGNS.md').decode('utf-8')
+        except (OSError, ValueError, KeyError, zipfile.BadZipFile) as exc:
+            messagebox.showerror('Campaign Setup', str(exc), parent=root)
+            return
+        show_copyable_text(root, 'F-23B Campaign Setup', guide, 'Copy Guide')
+
     def finish():
         nonlocal busy
         try:
-            ok, text = results.get_nowait()
+            action, ok, text = results.get_nowait()
         except queue.Empty:
             root.after(100, finish)
             return
         busy = False
-        install.config(state='normal')
-        remove.config(state='normal')
-        status.set(text if ok else 'Setup did not complete. See the message for details.')
-        (messagebox.showinfo if ok else messagebox.showerror)('F-23B Setup', text, parent=root)
+        for button in buttons:
+            button.config(state='normal')
+        if action == 'verify':
+            status.set('Installation check complete.' if ok else 'Installation check could not finish.')
+            show_copyable_text(root, 'F-23B Install Verification', text)
+        else:
+            status.set(text if ok else 'Setup did not complete. See the message for details.')
+            (messagebox.showinfo if ok else messagebox.showerror)('F-23B Setup', text, parent=root)
     def start(action):
         nonlocal busy
         paths = [e.get().strip() for e in entries]
@@ -412,24 +534,36 @@ def gui(archive):
         if action == 'remove' and not messagebox.askyesno('Remove F-23B', 'Remove the F-23B aircraft, supplied liveries and documentation?', parent=root):
             return
         busy = True
-        install.config(state='disabled')
-        remove.config(state='disabled')
-        status.set('Installing the F-23B…' if action == 'install' else 'Removing the F-23B…')
+        for button in buttons:
+            button.config(state='disabled')
+        status.set({'install': 'Installing the F-23B…', 'remove': 'Removing the F-23B…',
+                    'verify': 'Verifying the selected installation…'}[action])
         def worker():
+            dcs, profile = map(Path, paths)
             try:
-                try:
-                    message = perform(action, Path(paths[0]), Path(paths[1]), archive, request_elevation=True)
-                except ElevationRequired:
-                    message = elevated_action(action, Path(paths[0]), Path(paths[1]))
-                results.put((True, message))
+                if action == 'verify':
+                    message = verify_installation(dcs, profile, archive)
+                else:
+                    try:
+                        message = perform(action, dcs, profile, archive, request_elevation=True)
+                    except ElevationRequired:
+                        message = elevated_action(action, dcs, profile)
+                results.put((action, True, message))
             except Exception as exc:
-                results.put((False, str(exc)))
+                results.put((action, False, str(exc)))
         threading.Thread(target=worker, daemon=True).start()
         root.after(100, finish)
-    install = ttk.Button(frame, text='Install / Repair', command=lambda: start('install'))
-    install.grid(row=7, column=0, sticky='w')
-    remove = ttk.Button(frame, text='Remove', command=lambda: start('remove'))
-    remove.grid(row=7, column=1, sticky='e')
+    actions = ttk.Frame(frame)
+    actions.grid(row=7, column=0, columnspan=2, sticky='ew')
+    install = ttk.Button(actions, text='Install / Repair', command=lambda: start('install'))
+    verify = ttk.Button(actions, text='Verify Install', command=lambda: start('verify'))
+    campaigns = ttk.Button(actions, text='Campaign Setup', command=campaign_setup)
+    remove = ttk.Button(actions, text='Remove', command=lambda: start('remove'))
+    buttons = (install, verify, remove)
+    install.pack(side='left')
+    verify.pack(side='left', padx=10)
+    campaigns.pack(side='left')
+    remove.pack(side='right')
     root.protocol('WM_DELETE_WINDOW', lambda: None if busy else root.destroy())
     root.mainloop()
 

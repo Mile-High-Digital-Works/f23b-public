@@ -22,17 +22,15 @@ int main() {
     runtime.output.controls.left_aileron = -.2;
     std::array<float, 1100> args{};
     draw(args.data(), args.size());
-    require(runtime.input.landing_flaps); // native input captured before override
-    require(args[9] == 0 && args[10] == 0 && args[11] == -.2f);
+    require(runtime.input.flap_extension == .75);
+    require(args[9] == .75f && args[10] == .75f && args[11] == -.2f);
     for (std::size_t i = 0; i < args.size(); ++i)
-        if (i < 9 || i > 18) require(args[i] == .75f);
-    runtime.output.controls.flap = .3;
-    draw(args.data(), args.size());
-    require(args[9] == .3f && args[10] == .3f);
-    std::array<float, 9> small{};
+        if (i < 11 || i > 18) require(args[i] == .75f);
+    std::array<float, 10> small{};
     draw(small.data(), small.size());
     for (float a : small) require(a == .75f);
     draw(nullptr, 0);
+    require(runtime.input.flap_extension == .75); // no complete sample in these draws
     runtime.body.weight_on_wheels = false;
     runtime.output.shake_amplitude = 0;
     require(shake() == 0); // unused native FCS's .8 must not shake smooth flight
@@ -51,5 +49,5 @@ int main() {
     draw(args.data(), args.size());
     require(std::abs(args[2] - .75 * scaled / native) < 1e-6);
     for (std::size_t i = 0; i < args.size(); ++i)
-        if (i != 2 && (i < 9 || i > 18)) require(args[i] == .75f);
+        if (i != 2 && (i < 11 || i > 18)) require(args[i] == .75f);
 }

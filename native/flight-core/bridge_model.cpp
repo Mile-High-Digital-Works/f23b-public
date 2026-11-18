@@ -15,7 +15,7 @@ Vec3 vector(core::Vec3 v) { return {v.x,v.y,v.z}; }
 void Model::reset() noexcept {
     output_={};
     last_pitch_command_=last_roll_command_=last_yaw_command_=0;
-    flap_position_=0;
+    leading_edge_flap_position_=0;
     airborne_yaw_time_s_=.5;
     low_speed_recovery_=false;
 }
@@ -32,7 +32,7 @@ Output Model::step(double dt,const Atmosphere& air,const MassState& mass,
     low_speed_recovery_=core::recovery_switch(low_speed_recovery_,parameters,s);
     s.recovery_active=low_speed_recovery_;
     core::Input u{input.pitch,input.roll,input.yaw,input.speedbrake,
-                  double(input.gear_down),double(input.landing_flaps)};
+                  input.gear_extension,input.flap_extension};
     const auto result=core::evaluate(parameters,s,u);
     if(!result.valid)return output_;
     output_.force_n=vector(result.force);output_.moment_n_m=vector(result.moment);
@@ -65,8 +65,8 @@ Output Model::step(double dt,const Atmosphere& air,const MassState& mass,
     c.right_elevon_rad=.4*std::clamp(-c.pitch_command+c.roll_command,-1.,1.);
     c.left_aileron=-c.roll_command;c.right_aileron=c.roll_command;
     c.left_rudder=c.right_rudder=c.yaw_command;
-    flap_position_=core::surface_position(flap_position_,u.flap,1,.5,dt);
-    c.flap=flap_position_;c.leading_edge_flap=flap_position_;
+    leading_edge_flap_position_=core::surface_position(leading_edge_flap_position_,u.flap,1,.5,dt);
+    c.leading_edge_flap=leading_edge_flap_position_;
     c.angle_of_attack_limit_deg=core::sample(parameters.alpha_limit,output_.mach)*180/3.141592653589793;
     c.roll_rate_limit_rad_s=core::sample(parameters.roll_limit,output_.indicated_airspeed_m_s*core::knots_per_m_s);
     c.alpha_limiter_active=s.alpha>=core::sample(parameters.alpha_limit,output_.mach);
