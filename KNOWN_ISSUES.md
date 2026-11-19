@@ -1,6 +1,6 @@
 # Known limitations
 
-The v1.6 candidate is awaiting its final DCS smoke test.
+The v1.6 smoke flight confirmed gear extension and flap movement.
 
 ## Compatibility
 
@@ -31,7 +31,7 @@ The v1.6 candidate is awaiting its final DCS smoke test.
 
 - Performance is a fictional aircraft design, not measured YF-23 performance.
 - AI top speed, supersonic idle response and the complete regional damage response remain unverified.
-- The v1.6 gear, flaps and speedbrake changes pass offline tests. Live behavior remains open.
+- The v1.6 gear, flap and speedbrake changes pass offline tests. Live retraction and asymmetric failure behavior remain open.
 - Ground steering authority decreases with speed. Use rudder and differential braking at higher speeds.
 - Automatic migration of existing Hornet weapon bindings has offline checks; migration from older saved profiles remains unverified.
 

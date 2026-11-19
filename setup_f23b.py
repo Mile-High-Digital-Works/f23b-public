@@ -16,6 +16,7 @@ import tempfile
 import zipfile
 
 import native_patch
+from mission_check import check_mission
 
 MODULES = ('F-23B', 'F-23B-Player')
 RELEASE_VERSION = 'v1.6'
@@ -522,13 +523,21 @@ def gui(archive):
         if action == 'verify':
             status.set('Installation check complete.' if ok else 'Installation check could not finish.')
             show_copyable_text(root, 'F-23B Install Verification', text)
+        elif action == 'mission':
+            status.set('Mission check complete.' if ok else 'Mission check could not finish.')
+            show_copyable_text(root, 'F-23B Mission Check', text)
         else:
             status.set(text if ok else 'Setup did not complete. See the message for details.')
             (messagebox.showinfo if ok else messagebox.showerror)('F-23B Setup', text, parent=root)
     def start(action):
         nonlocal busy
         paths = [e.get().strip() for e in entries]
-        if not all(paths):
+        if action == 'mission':
+            mission = filedialog.askopenfilename(parent=root, title='Check a DCS mission',
+                                                 filetypes=[('DCS mission', '*.miz')])
+            if not mission:
+                return
+        elif not all(paths):
             messagebox.showerror('F-23B Setup', 'Select both folders first.', parent=root)
             return
         if action == 'remove' and not messagebox.askyesno('Remove F-23B', 'Remove the F-23B aircraft, supplied liveries and documentation?', parent=root):
@@ -537,13 +546,17 @@ def gui(archive):
         for button in buttons:
             button.config(state='disabled')
         status.set({'install': 'Installing the F-23B…', 'remove': 'Removing the F-23B…',
-                    'verify': 'Verifying the selected installation…'}[action])
+                    'verify': 'Verifying the selected installation…',
+                    'mission': 'Checking the selected mission…'}[action])
         def worker():
-            dcs, profile = map(Path, paths)
             try:
-                if action == 'verify':
+                if action == 'mission':
+                    message = check_mission(Path(mission))
+                elif action == 'verify':
+                    dcs, profile = map(Path, paths)
                     message = verify_installation(dcs, profile, archive)
                 else:
+                    dcs, profile = map(Path, paths)
                     try:
                         message = perform(action, dcs, profile, archive, request_elevation=True)
                     except ElevationRequired:
@@ -557,11 +570,13 @@ def gui(archive):
     actions.grid(row=7, column=0, columnspan=2, sticky='ew')
     install = ttk.Button(actions, text='Install / Repair', command=lambda: start('install'))
     verify = ttk.Button(actions, text='Verify Install', command=lambda: start('verify'))
+    mission = ttk.Button(actions, text='Check Mission', command=lambda: start('mission'))
     campaigns = ttk.Button(actions, text='Campaign Setup', command=campaign_setup)
     remove = ttk.Button(actions, text='Remove', command=lambda: start('remove'))
-    buttons = (install, verify, remove)
+    buttons = (install, verify, mission, remove)
     install.pack(side='left')
     verify.pack(side='left', padx=10)
+    mission.pack(side='left', padx=(0, 10))
     campaigns.pack(side='left')
     remove.pack(side='right')
     root.protocol('WM_DELETE_WINDOW', lambda: None if busy else root.destroy())
