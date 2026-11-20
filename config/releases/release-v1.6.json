@@ -59,7 +59,7 @@
   "removed": {},
   "from_source": [],
   "validation_limits": [
-    "A DCS smoke flight confirmed gear extension and flap movement. Retraction checks passed offline.",
+    "The final v1.6 aircraft smoke test is pending.",
     "Campaign mission generation, Core-only registration and setup have offline checks.",
     "Multiplayer joins, remote animations and VR are unverified.",
     "AI bay-door sequencing and AI HARM release in generated campaigns remain unverified.",
