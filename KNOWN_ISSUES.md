@@ -1,12 +1,12 @@
 # Known limitations
 
-The v1.6 candidate is awaiting its final DCS smoke test.
+The v1.6 helper compatibility update has offline checks against a stock Hornet capture.
 
 ## Compatibility
 
 - **Multiplayer is untested. VR is untested.**
 - Windows and an installed, activated F/A-18C Hornet are required.
-- The weapon and radar connection supports **DCS 2.9.31.29434**.
+- The weapon and radar connection targets **DCS 2.9.32.30490**.
 - On incompatible DCS builds, the connection switches off and displays an in-game message.
 - Radar missile launches, including stock AIM-120C, are blocked while the connection is off.
 - MALICE, Block II, project HARM operation, radar upgrades and SA 640 are also unavailable.
@@ -31,7 +31,7 @@ The v1.6 candidate is awaiting its final DCS smoke test.
 
 - Performance is a fictional aircraft design, not measured YF-23 performance.
 - AI top speed, supersonic idle response and the complete regional damage response remain unverified.
-- The v1.6 gear, flaps and speedbrake changes pass offline tests. Live behavior remains open.
+- The gear, flaps and speedbrake changes pass offline tests. The earlier smoke flight confirmed gear extension and flap movement.
 - Ground steering authority decreases with speed. Use rudder and differential braking at higher speeds.
 - Automatic migration of existing Hornet weapon bindings has offline checks; migration from older saved profiles remains unverified.
 

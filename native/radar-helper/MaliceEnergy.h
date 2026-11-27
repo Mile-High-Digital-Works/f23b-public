@@ -5,11 +5,11 @@
 #include <string>
 
 namespace f23radar {
-constexpr uintptr_t guidanceVtable = 0x3e55e8, engineVtable = 0x3d7a60;
-constexpr uintptr_t guidanceSimulate = 0x2f2fa0, engineSimulate = 0x1ae4a0;
-constexpr uintptr_t engineSwitch = 0x1ae550, loftEntry = 0x2ecdc0;
+constexpr uintptr_t guidanceVtable = 0x3e7678, engineVtable = 0x3d9af0;
+constexpr uintptr_t guidanceSimulate = 0x2f4850, engineSimulate = 0x1afd20;
+constexpr uintptr_t engineSwitch = 0x1afdd0, loftEntry = 0x2ee670;
 // wWCSE_AMRAAM vtable (export ??_7wWCSE_AMRAAM@@6B@) and simulate (export ?simulate@wWCSE_AMRAAM@@UEAANN@Z).
-constexpr uintptr_t wcseVtable = 0x3e7de8, wcseSimulate = 0x32d790;
+constexpr uintptr_t wcseVtable = 0x3e9e78, wcseSimulate = 0x32f040;
 constexpr double delayedMarch = 1e9;
 constexpr const char* controllerRunHash = "f4f764748943e476d4e9f0ddce22c2ed59b0ef4e796b4dda6bec11fe2ae74355";
 

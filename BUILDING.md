@@ -134,7 +134,7 @@ Packaging preserves the released aircraft bytes. A documentation-only package ne
 
 ## v1.6 build
 
-DCS validation of this build is pending. Multiplayer and VR remain untested.
+The DCS 2.9.32.30490 helper passed offline checks against a stock Hornet capture. The rebuilt helper, multiplayer and VR remain untested in DCS.
 The flight defaults retain the existing handling and dry-power curve.
 The [HARM definition record](docs/evidence/F23B_AGM88G_DEFINITION_2026-11-16.md) separates retained settings from pending flight validation.
 `F23B_DEVELOPMENT_HOOKS` defaults to OFF. Release builds do not read tuning files

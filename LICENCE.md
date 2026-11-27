@@ -88,8 +88,8 @@ GPLv2, bootloader exception, Apache 2.0 runtime-hook and isolated MIT terms.
 Blender, Matplotlib and Pillow are build tools; their programs are not bundled
 with the rendered pictures. The source archive retains existing file notices.
 
-The v1.5.1 release manifest and checksums identify the package and corresponding software source.
-The weapon and radar connection supports DCS 2.9.31.29434. Multiplayer and VR are untested.
+The release manifest and checksums identify the package and corresponding software source.
+DCS version requirements are in INSTALL.md. Multiplayer and VR are untested.
 
 ## Annex A: GNU GPL version 3
 

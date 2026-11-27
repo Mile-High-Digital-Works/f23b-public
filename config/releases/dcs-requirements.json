@@ -1,13 +1,13 @@
 {
-  "version": "2.9.31.29434",
+  "version": "2.9.32.30490",
   "binaries": {
-    "Mods/aircraft/FA-18C/bin/FA18C.dll": "89a30860b954627ca40917239356e1c0e462228adf9386f71f7e0f70c1507bdd",
-    "bin/CockpitBase.dll": "fb0a09be70627c7790dea1527cedfee43082bb8b112484d5c85be1d99d33de95",
-    "bin/WeaponsBase.dll": "de2d4188e06767f5d728ab871d2c39c05f0c6702b63734e49124376984523e30",
-    "bin/Weapons.dll": "1d5af83082eb37d12c3b8c66821081ca3c7f2563218467e94f80f2c87786d62c",
-    "bin/WeaponBlocks.dll": "a922713e070f62b23c343fcc609c242e1acf738882b2c3f4a98d0b42049fdd33",
-    "bin/edObjects.dll": "53921811f0b0ec487a7615dba8262dad622a94908c84d64528fa3fd62ea5102f",
-    "bin/WorldGeneral.dll": "83d36b10205234da58b4a98dd06f75a84d6f3e13826d0a123e482eb53a7b8265",
-    "bin/blocksim.dll": "2324f33d16181ba534154a1d90315d02f8983cb4d493bc2674d5af0517d4ac3e"
+    "Mods/aircraft/FA-18C/bin/FA18C.dll": "23c909948fe9a9ff03a82fcfb99125a2bf987922794b84ca5aa51d8066f5762f",
+    "bin/CockpitBase.dll": "78768f59241deff86177b74a1c99658b99aa43592101d9ee657a94046e13f570",
+    "bin/WeaponsBase.dll": "75688b0f6f4a678a7c9f94831250a24b74836b8dc53ed09e1c76012352bb76fc",
+    "bin/Weapons.dll": "6da3c11c1bb4554abab8a62b70d3fe4ece108f7a6c734b5b93bbbed9c9e85b68",
+    "bin/WeaponBlocks.dll": "823fbe8f621c3f49582a6b5629580c80661a334489acdf7aaaf53c7e372f9750",
+    "bin/edObjects.dll": "63ddd2eec3ae728a312a916e8dea75be955fdab4598ba2169417d54469938cc2",
+    "bin/WorldGeneral.dll": "b46e50a847aea05a80e6fdbda4b481cddc1fd81140d3cd3d8f69e528dec6a612",
+    "bin/blocksim.dll": "e1cb163830a3f9dec4ab885cc422e515a2e021e83026d618189d823f66b64545"
   }
 }

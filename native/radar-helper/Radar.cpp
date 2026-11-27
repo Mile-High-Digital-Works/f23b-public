@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Per-cockpit APG-73 helper for DCS 2.9.31.29434.
+// Per-cockpit APG-73 helper for DCS 2.9.32.30490.
 #include <windows.h>
 #include <bcrypt.h>
 #include <cstdint>
@@ -233,7 +233,7 @@ static int primary_target(lua_State* L) {
             auto responder = field<uintptr_t>(context, 0x100);
             auto radar = reinterpret_cast<void*>(responder >= 0xb8 ? responder - 0xb8 : 0);
             if (accessible(radar, f23radar::radarSize)
-                && field<uintptr_t>(radar, 0) == module + 0x7830e8
+                && field<uintptr_t>(radar, 0) == module + 0x7835f8
                 && field<void*>(radar, 0x18) == context) {
                 side = target_side(reinterpret_cast<void*>(responder), id);
                 if (side == 2) valid = target_angles(context, id, az, el);
@@ -360,7 +360,7 @@ __attribute__((noinline)) static const void* alias_container_type(void* self, in
     return alias_type(self, station, stockContainerType(self, station), aliasContainer, kind);
 }
 // Which project missiles the current payload carries. It mirrors the Hornet's own station loop
-// (FA18C RVA 0x31b600): stations 0 .. count-2, skipping an empty station.
+// stations 0 .. count-2, skipping an empty station.
 static void scan_payload(bool (&found)[3], unsigned* harmBayMask = nullptr) {
     found[0] = found[1] = found[2] = false;
     if (harmBayMask) *harmBayMask = 0;
@@ -545,7 +545,7 @@ static void install_launch_zone() {
     auto runtime = GetModuleHandleW(L"Weapons.dll");
     const auto base = hornetBase.load();
     launchZoneStatus = -40;
-    if (!base || !matches(runtime, "1d5af83082eb37d12c3b8c66821081ca3c7f2563218467e94f80f2c87786d62c")) return;
+    if (!base || !matches(runtime, "6da3c11c1bb4554abab8a62b70d3fe4ece108f7a6c734b5b93bbbed9c9e85b68")) return;
     stockLaunchZone = symbol<LaunchZoneFunction>(runtime,
         "?DLZ@@YAXPEAURocket_Const@@MMMMAEBVVec3f@osg@@11AEAM22@Z");
     globalInfoAddress = reinterpret_cast<void**>(GetProcAddress(GetModuleHandleW(L"WorldGeneral.dll"),
@@ -793,12 +793,12 @@ static int early_install() {
     auto cockpit = GetModuleHandleW(L"CockpitBase.dll"), weapons = GetModuleHandleW(L"WeaponsBase.dll");
     auto blocks = GetModuleHandleW(L"WeaponBlocks.dll"), weaponRuntime = GetModuleHandleW(L"Weapons.dll");
     if (!cockpit || !weapons || !blocks || !weaponRuntime) return -20;
-    if (!matches(cockpit, "fb0a09be70627c7790dea1527cedfee43082bb8b112484d5c85be1d99d33de95")
-        || !matches(weapons, "de2d4188e06767f5d728ab871d2c39c05f0c6702b63734e49124376984523e30")
-        || !matches(blocks, "a922713e070f62b23c343fcc609c242e1acf738882b2c3f4a98d0b42049fdd33")
-        || !matches(weaponRuntime, "1d5af83082eb37d12c3b8c66821081ca3c7f2563218467e94f80f2c87786d62c")) return -25;
+    if (!matches(cockpit, "78768f59241deff86177b74a1c99658b99aa43592101d9ee657a94046e13f570")
+        || !matches(weapons, "75688b0f6f4a678a7c9f94831250a24b74836b8dc53ed09e1c76012352bb76fc")
+        || !matches(blocks, "823fbe8f621c3f49582a6b5629580c80661a334489acdf7aaaf53c7e372f9750")
+        || !matches(weaponRuntime, "6da3c11c1bb4554abab8a62b70d3fe4ece108f7a6c734b5b93bbbed9c9e85b68")) return -25;
     const auto path = expected_hornet_path();
-    if (path.empty() || !file_matches(path.c_str(), "89a30860b954627ca40917239356e1c0e462228adf9386f71f7e0f70c1507bdd"))
+    if (path.empty() || !file_matches(path.c_str(), "23c909948fe9a9ff03a82fcfb99125a2bf987922794b84ca5aa51d8066f5762f"))
         return -25;
     weaponResourceName = symbol<decltype(weaponResourceName)>(weaponRuntime,
         "?weaponGetUniqueResourceName@@YA?AV?$basic_string_view@DU?$char_traits@D@std@@@std@@AEBVwsType@@@Z");
@@ -854,7 +854,7 @@ static void try_profile() {
         "?wGetAmmunitionDescriptorByType@@YAPEAVwAmmunitionDescriptor@@VwsType@@@Z");
     if (!lookup) { profileStatus = -6; return; }
     auto access = [](const void* p, size_t n, bool w) { return accessible(p, n, w); };
-    // wsType key (Weapons.dll 0x125111..0x125188): level1-3 bytes at +0..+2, level4 uint16 at +4.
+    // Native wsType key: level1-3 bytes at +0..+2, level4 uint16 at +4.
     const unsigned char keyStock[8] = {4,4,7,0,106,0,0,0};
     {
         // The independent MALICE type is known once the Hornet has asked about an F-23B station.
@@ -925,7 +925,7 @@ static int update(lua_State* L) {
                 auto responder = field<uintptr_t>(context, 0x100);
                 auto radar = reinterpret_cast<void*>(responder >= 0xb8 ? responder - 0xb8 : 0);
                 if (accessible(radar, f23radar::radarSize, true)
-                    && field<uintptr_t>(radar, 0) == module + 0x7830e8
+                    && field<uintptr_t>(radar, 0) == module + 0x7835f8
                     && field<void*>(radar, 0x18) == context) {
                     if (supportRadar.exchange(radar) != radar) supportMc.store(nullptr);
                     const void* targetObject = nullptr;
@@ -943,7 +943,7 @@ static int update(lua_State* L) {
                     if (accessible(model, f23radar::modelSize, true) && accessible(mode, 16)
                         && field<void*>(mode, 8) == radar) {
                         auto vtable = field<uintptr_t>(mode, 0);
-                        bool search = vtable == module + 0x783c78 || vtable == module + 0x783f48;
+                        bool search = vtable == module + 0x784188 || vtable == module + 0x784458;
                         status = tune.update(radar, model, search);
                         if (search && status >= 0 && toBoolean(L, 1)) owner = radar;
                     }
@@ -1028,10 +1028,10 @@ extern "C" __declspec(dllexport) int luaopen_f23b_radar(lua_State* L) {
     supportMc.store(nullptr);
     ++generation;
     launchLogTime = -1e9;
-    supported = matches(GetModuleHandleW(L"FA18C.dll"), "89a30860b954627ca40917239356e1c0e462228adf9386f71f7e0f70c1507bdd")
-        && matches(GetModuleHandleW(L"CockpitBase.dll"), "fb0a09be70627c7790dea1527cedfee43082bb8b112484d5c85be1d99d33de95")
-        && matches(GetModuleHandleW(L"edObjects.dll"), "53921811f0b0ec487a7615dba8262dad622a94908c84d64528fa3fd62ea5102f")
-        && matches(GetModuleHandleW(L"WorldGeneral.dll"), "83d36b10205234da58b4a98dd06f75a84d6f3e13826d0a123e482eb53a7b8265");
+    supported = matches(GetModuleHandleW(L"FA18C.dll"), "23c909948fe9a9ff03a82fcfb99125a2bf987922794b84ca5aa51d8066f5762f")
+        && matches(GetModuleHandleW(L"CockpitBase.dll"), "78768f59241deff86177b74a1c99658b99aa43592101d9ee657a94046e13f570")
+        && matches(GetModuleHandleW(L"edObjects.dll"), "63ddd2eec3ae728a312a916e8dea75be955fdab4598ba2169417d54469938cc2")
+        && matches(GetModuleHandleW(L"WorldGeneral.dll"), "b46e50a847aea05a80e6fdbda4b481cddc1fd81140d3cd3d8f69e528dec6a612");
     holderCoalition=symbol<int(*)()>(GetModuleHandleW(L"CockpitBase.dll"),"?getHolderCoalition@HumanRadiosKeeper@cockpit@@SA?AW4wcCoalitionName@@XZ");
     objectCoalition=symbol<int(*)(const void*)>(GetModuleHandleW(L"WorldGeneral.dll"),"?Coalition@MovingObject@@QEBA?BW4wcCoalitionName@@XZ");
     registryAddress=reinterpret_cast<void**>(GetProcAddress(GetModuleHandleW(L"edObjects.dll"),"?instance@RegisterManager@@2PEAV1@EA"));
@@ -1058,10 +1058,10 @@ extern "C" __declspec(dllexport) int luaopen_f23b_radar(lua_State* L) {
             const auto function = module + f23radar::nativeTracking;
             auto slot = reinterpret_cast<uintptr_t*>(module + f23radar::trackingSlot);
             nativeTrackingFunction = reinterpret_cast<f23radar::TrackingFunction>(function);
-            weaponsSupported = matches(GetModuleHandleW(L"WeaponsBase.dll"), "de2d4188e06767f5d728ab871d2c39c05f0c6702b63734e49124376984523e30")
-                && matches(GetModuleHandleW(L"WeaponBlocks.dll"), "a922713e070f62b23c343fcc609c242e1acf738882b2c3f4a98d0b42049fdd33");
+            weaponsSupported = matches(GetModuleHandleW(L"WeaponsBase.dll"), "75688b0f6f4a678a7c9f94831250a24b74836b8dc53ed09e1c76012352bb76fc")
+                && matches(GetModuleHandleW(L"WeaponBlocks.dll"), "823fbe8f621c3f49582a6b5629580c80661a334489acdf7aaaf53c7e372f9750");
             malice_energy::nativeSupported = weaponsSupported
-                && matches(GetModuleHandleW(L"blocksim.dll"), "2324f33d16181ba534154a1d90315d02f8983cb4d493bc2674d5af0517d4ac3e");
+                && matches(GetModuleHandleW(L"blocksim.dll"), "e1cb163830a3f9dec4ab885cc422e515a2e021e83026d618189d823f66b64545");
             try_profile();
             supportInstalled = accessible(reinterpret_cast<void*>(function), sizeof(entry))
                 && std::memcmp(reinterpret_cast<void*>(function), entry, sizeof(entry)) == 0
@@ -1084,10 +1084,10 @@ extern "C" __declspec(dllexport) int luaopen_f23b_primary(lua_State* L) {
     pushNumber = symbol<void(*)(lua_State*, double)>(lua, "lua_pushnumber");
     pushFunction = symbol<void(*)(lua_State*, LuaFunction, int)>(lua, "lua_pushcclosure");
     if (!pushNumber || !pushFunction) return 0;
-    if (!matches(GetModuleHandleW(L"FA18C.dll"), "89a30860b954627ca40917239356e1c0e462228adf9386f71f7e0f70c1507bdd")
-        || !matches(GetModuleHandleW(L"CockpitBase.dll"), "fb0a09be70627c7790dea1527cedfee43082bb8b112484d5c85be1d99d33de95")
-        || !matches(GetModuleHandleW(L"edObjects.dll"), "53921811f0b0ec487a7615dba8262dad622a94908c84d64528fa3fd62ea5102f")
-        || !matches(GetModuleHandleW(L"WorldGeneral.dll"), "83d36b10205234da58b4a98dd06f75a84d6f3e13826d0a123e482eb53a7b8265")) return 0;
+    if (!matches(GetModuleHandleW(L"FA18C.dll"), "23c909948fe9a9ff03a82fcfb99125a2bf987922794b84ca5aa51d8066f5762f")
+        || !matches(GetModuleHandleW(L"CockpitBase.dll"), "78768f59241deff86177b74a1c99658b99aa43592101d9ee657a94046e13f570")
+        || !matches(GetModuleHandleW(L"edObjects.dll"), "63ddd2eec3ae728a312a916e8dea75be955fdab4598ba2169417d54469938cc2")
+        || !matches(GetModuleHandleW(L"WorldGeneral.dll"), "b46e50a847aea05a80e6fdbda4b481cddc1fd81140d3cd3d8f69e528dec6a612")) return 0;
     holderCoalition = symbol<int(*)()>(GetModuleHandleW(L"CockpitBase.dll"),
         "?getHolderCoalition@HumanRadiosKeeper@cockpit@@SA?AW4wcCoalitionName@@XZ");
     objectCoalition = symbol<int(*)(const void*)>(GetModuleHandleW(L"WorldGeneral.dll"),

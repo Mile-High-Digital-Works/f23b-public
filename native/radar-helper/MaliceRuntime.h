@@ -454,9 +454,9 @@ static void startRecovery(void* malice, void* stock, int planned) {
     nativeCandidate = reinterpret_cast<Candidate>(weaponBase+f23radar::chaffCallbackThunk);
     chaffStatus = !knownSensors ? -50
         : !chaffObjectType || !check(f23radar::chaffCallbackThunk, thunk, sizeof(thunk))
-          || !check(0x313b30, callback, sizeof(callback))
-          || !accessible(reinterpret_cast<void*>(weaponBase+0x3be5e8), 8)
-          || field<uintptr_t>(reinterpret_cast<void*>(weaponBase), 0x3be5e8) != reinterpret_cast<uintptr_t>(chaffObjectType)
+          || !check(0x3153e0, callback, sizeof(callback))
+          || !accessible(reinterpret_cast<void*>(weaponBase+0x3c05e8), 8)
+          || field<uintptr_t>(reinterpret_cast<void*>(weaponBase), 0x3c05e8) != reinterpret_cast<uintptr_t>(chaffObjectType)
           || !chaffHook.prepare(reinterpret_cast<uintptr_t*>(weaponBase+f23radar::chaffCallbackSlot),
               weaponBase+f23radar::chaffCallbackThunk, reinterpret_cast<void*>(&candidate)) ? -51
         : !chaffHook.install() ? -52 : 1;

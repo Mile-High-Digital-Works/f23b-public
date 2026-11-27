@@ -17,12 +17,10 @@
     "native/radar-helper/NativeTarget.h": "2695f3dc9de1fa13f45c8b425cb3d9024da052e98554c6779994d00db27c6982",
     "native/radar-helper/PayloadAccessHook.h": "a92f4cf9757b198e1670f04084f1042a8095e9d7db254a766462983440ae15d4",
     "native/radar-helper/PayloadAccessHook_test.cpp": "d6b32e86998b04bad9a9cd87edc7917779fb356720e481ed6ea3e6e2b0d5807d",
-    "native/radar-helper/RankingHook.h": "1e798cff17b2dace12fca6cfc9f479af84c889f2b99bc683004f2fba1ad12eb3",
-    "native/radar-helper/SaRangeHook.h": "6fc193916bf94048aef22eefa2e99a04121f99053e3541386c8a54e5727ce2f5",
     "native/radar-helper/SaRangeHook_test.cpp": "7875cf697b25bad5c86f3162c183a6ebd81f4aec48e5c13548e4b101c78123ad"
   },
   "v1_5": {
-    "bridge_sha256": "a47f32fe9a4da282aa07cf5222a2cf5128d392674ee895150f15a3b63a75686f",
+    "bridge_sha256": "3bd7fe7346e1a57320e3eaefbcc8071fb3ece67b86110ddbadbebd7706177a02",
     "files": {
       "Mods/aircraft/F-23B-Player/Cockpit/ExteriorVisuals/BridgeCommands.lua": "1f95549e0a26be7e8456abfcc9105a888ff5f10ab8a4319489aef16e98ae2318",
       "Mods/aircraft/F-23B-Player/Cockpit/ExteriorVisuals/ExteriorVisualAdapter.lua": "ca454a48c252d1f2eead05ca738b9e09df5fdead405c51b5554907ec67b50e0c",
@@ -57,9 +55,9 @@
       "native/force-bridge/propulsion_tests.cpp": "ce2619677a878f1c8de9b16f8f0618217927b3d4f2ef177508d9dda78ae77fd6",
       "native/force-bridge/steering.hpp": "19dac44d26a3f33ca634762ae846d4c4b7478cfcfd9b3794bc6150e0bbbb4431",
       "native/force-bridge/steering_tests.cpp": "793eaecf974a8bfa406dd8e5bd5ab9deedbaca69e8feb3a506e8f3998ae30e2a",
-      "native/radar-helper/PayloadAlias.h": "f5bd114c25ed6bd6a5b74940ba613ddb37c3db3fd847b8f04afad44dbac65580",
+      "native/radar-helper/PayloadAlias.h": "1b3921e79ec00086f3b81dc3a2270d86daea5b7e6086e13b48202d778ad48e5c",
       "native/radar-helper/PayloadAlias_test.cpp": "94250ffb06dd18bdbc7cdc239539e1b8a0238313fe16028db034a52dafd73298",
-      "native/radar-helper/Radar.cpp": "db7f918d36bd75832b0efd616d4daf72d2b580447679e8514593c5a7bcd77063",
+      "native/radar-helper/Radar.cpp": "60adff88d76249d4133bb35466ab6d80b900e047a32e65438a5f42af2ad41898",
       "tests/lua/exterior_visual_adapter_spec.lua": "81e48a8619ce89debd9def1550cc866932bbe96df2695d6730c054067e6b9154",
       "tests/lua/input_bridge_profile_spec.lua": "6688afa1ce25a0fc1d4bfb0a935ad857b211c972a4a89bf513ea224e9ecbcabe",
       "tools/blender/build_agm88g_model.py": "f63d717e99be48cceb4fd22e552f98caa2af37a0221c5e6eafe4f5c48066e7ea",
@@ -75,21 +73,23 @@
       "docs/evidence/F23B_MISSILE_VISUALS_2026-10-13/F23B_AIM9X_BLOCKII.json": "6569fcc6abde5ac807b80815ccc74382357b00ede807880b63e0801225319f0e",
       "docs/evidence/F23B_MISSILE_VISUALS_2026-10-13/F23B_MALICE.json": "6a19bf2553af19f2e79d760fce1e063123afb24f8c720553db42d21bcbbd3e36",
       "docs/evidence/F23B_MISSILE_VISUALS_2026-10-13.md": "681113778a69db826f02ac8ada9cb31efe10557a9644be3d12945e2b62c6c609",
-      "native/radar-helper/SupportHook.h": "865bfccbd121f5d9045e156f01f39565c3a492a770a3895bff84b44f4b88da87",
+      "native/radar-helper/SupportHook.h": "83e5f1ab78c1234577e3203c5cfee8817a8bffab92f89b8b091c1146e13c363b",
       "native/radar-helper/SupportHook_test.cpp": "fb02f8a38d9a35739429bac0bc17206adb888f81df46b9090d9019580929cd9e",
-      "native/radar-helper/SupportDiag.h": "f6d3762ca9672552c7e06b064723d145657dc144706a635129fdf1510dffd33e",
+      "native/radar-helper/SupportDiag.h": "7e3b3e7d239f62b7bcb073a62f152f51e5445706d285e29a9906845eb3d0cbe8",
       "native/radar-helper/SupportDiag_test.cpp": "f55637a34b8a4a7a90b4963fcaddae0410c1726ef51bcad47e460c816a8f7a79",
-      "native/radar-helper/MaliceEnergy.h": "52cd095275e2cc9cf3edfebef42e0fb2f2687f290eebb085d8e007dc001e501f",
+      "native/radar-helper/MaliceEnergy.h": "bc7a61b354aea27ed1f48dc0d0c2a8c27cfb79ed47a63d95ab754723f3feb242",
       "native/radar-helper/MaliceEnergy_test.cpp": "21015c0ce2cdb38b17ec95bcc2be67b98107d854bdc6548e47b08c5530da4885",
-      "native/radar-helper/MaliceRuntime.h": "dc3d96b19b53cfc88cef55bcb90628b5281223b45d42232ea40a15d344d2ff18",
-      "native/radar-helper/MissileProfile.h": "98e8bb31a857fb6e35455549a4df18ccffffdf456e5de30513383d1960e17a8b",
-      "native/radar-helper/MaliceLoftHook.h": "8a0bd92777c11b0dc80ea75273f42958da4a91c60bab9da378b78254f96ba218",
-      "native/radar-helper/MaliceRecovery.h": "523e1e8dc88785f7038764511dfdc016551f972faac5a4772204f213a12789a8",
+      "native/radar-helper/MaliceRuntime.h": "316c37e92773daa5e6ba7fa77735a2f38f27eae998c7ccf53b781996bb789a44",
+      "native/radar-helper/MissileProfile.h": "47100b1ffc04ea22f45dd91d6ee556975a5d1477831bc8f61f2fb5d5980d066a",
+      "native/radar-helper/MaliceLoftHook.h": "f29f58e2c74852f9b0b594cb9a958c4f6fcc238c9cad34b48d4e3c2e46d670e8",
+      "native/radar-helper/MaliceRecovery.h": "e509f71f2c74c1967f22dbb5a3a2ef392c8f540b3824452af7e860d58da6c035",
       "native/radar-helper/MaliceRecovery_test.cpp": "794df5afc9c9322d9d133227f09d7424b591789b5f1931b5019b34da487d674a",
       "native/radar-helper/build.ps1": "f51d1fd066dcea51c379c4e4c10b04706351c0c0d81f5533c70ea1cbb9ddc1c7",
       "README.md": "eabb3fe6a92226ab4944761969ce8b2efdf9fe6bf1525485676dce67cbdb2316",
-      "Mods/aircraft/F-23B/Shapes/F-23B.lods": "9ff3bb282370824787bc05e76f7d9b0e65220b7f88e6ce88522f06dba8c7abe5"
+      "Mods/aircraft/F-23B/Shapes/F-23B.lods": "9ff3bb282370824787bc05e76f7d9b0e65220b7f88e6ce88522f06dba8c7abe5",
+      "native/radar-helper/RankingHook.h": "79646cec6ef68f4080070b553fe6325c0db77179a3213765bbd7a92bfcd3ba59",
+      "native/radar-helper/SaRangeHook.h": "b04beb4166c6fd9c0cdd31bfa2db62acc5f0f89e56c247b688610efa8e654fb7"
     },
-    "helper_sha256": "49676d62f10f5a8f0ea830028491564decd28c0401600731779457461b1237cd"
+    "helper_sha256": "c42314df2ad8c6726eab06eada349622fd7256184833a01cac827da7d0e3cbb6"
   }
 }

@@ -1,7 +1,7 @@
 # Install or remove F-23B
 
 Requires Windows and an installed, activated **DCS: F/A-18C Hornet**.
-The weapon and radar connection supports **DCS 2.9.31.29434**.
+The v1.6 weapon and radar connection targets **DCS 2.9.32.30490**.
 Both options install the same aircraft, weapons, ten liveries and documentation.
 **Multiplayer is untested. VR is untested.**
 

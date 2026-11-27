@@ -1,7 +1,7 @@
 # F-23B v1.6 — pilot guide
 
 Requires an installed, activated **DCS: F/A-18C Hornet**.
-The weapon and radar connection supports **DCS 2.9.31.29434**.
+The weapon and radar connection targets **DCS 2.9.32.30490**.
 **Multiplayer is untested. VR is untested.**
 
 [Open the printable guide](PILOT_GUIDE.html).

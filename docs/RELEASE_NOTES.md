@@ -1,6 +1,6 @@
 # F-23B Black Widow II v1.6
 
-This candidate improves damage response and makes the F-23B easier to use in dynamic campaigns. The aircraft requires Windows and an installed, activated DCS F/A-18C Hornet. The weapon and radar connection supports DCS 2.9.31.29434.
+This candidate improves damage response and makes the F-23B easier to use in dynamic campaigns. The aircraft requires Windows and an installed, activated DCS F/A-18C Hornet. The weapon and radar connection targets DCS 2.9.32.30490.
 
 ## Aircraft
 
@@ -19,6 +19,6 @@ This candidate improves damage response and makes the F-23B easier to use in dyn
 - Setup handles failed temporary writes and detects a running DCS dedicated server. The [PvE guide](PVE_SERVER.md) describes the manual Core-only host path.
 - Both nozzles and the exterior light blackout state are registered for network animation. Live PvE joins and remote animations remain unverified.
 
-The final v1.6 aircraft smoke test is pending. AI bay-door sequencing, AI HARM release in generated campaigns and VR remain unverified. See [known limitations](../KNOWN_ISSUES.md).
+An earlier smoke flight confirmed gear extension and flap movement. The version-specific 2.9.32 helper update passes offline checks against a stock Hornet capture. AI bay-door sequencing, AI HARM release in generated campaigns and VR remain unverified. See [known limitations](../KNOWN_ISSUES.md).
 
 THIS MATERIAL IS NOT MADE OR SUPPORTED BY EAGLE DYNAMICS SA.

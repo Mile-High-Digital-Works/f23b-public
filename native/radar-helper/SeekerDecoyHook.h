@@ -4,12 +4,12 @@
 #include "PayloadAlias.h"
 
 namespace f23radar {
-// Block II flare rejection in the Hornet cockpit Sidewinder seeker (CockpitBase 2.9.31.29434).
-// cockpit::avIRSensor::search (RVA 0x330bd0) asks viObjectManager for nearby objects. Its handler
-// (RVA 0x330340) accepts aircraft, helicopters, wing parts, missiles, bombs and the flare type
+// Block II flare rejection in the Hornet cockpit Sidewinder seeker (CockpitBase 2.9.32.30490).
+// cockpit::avIRSensor::search asks viObjectManager for nearby objects. Its handler
+// accepts aircraft, helicopters, wing parts, missiles, bombs and the flare type
 // {1, 3, 31, 14}. An accepted object becomes a lock candidate when it is nearer than
 // seeker->getLockonDistance(object), slot +0x98 of the avSidewinderSeeker avPlatform vtable.
-// cockpit::avSidewinderSeeker::search (RVA 0x350bb0) can then move the track to a candidate before
+// cockpit::avSidewinderSeeker::search can then move the track to a candidate before
 // launch, and the missile leaves the rail with that object as its target.
 // The hook answers 0 for a flare while the seeker's parent type (+0x3f0, copied from the
 // eqSidewinder type by eqSidewinder::initialize) is the project Block II. A flare then never
@@ -45,9 +45,9 @@ inline bool rejectUndesignated(const WsType& parent, uint16_t projectBlockII, co
     return blockIISeeker(parent, projectBlockII) && designated && candidate != designated && aircraftType(object);
 }
 
-// In flight. A legacy IR missile (woMissile, Weapons RVA 0x161ab0) rates each decoy with WeaponsBase
+// In flight. A legacy IR missile (woMissile) rates each decoy with WeaponsBase
 // getIRTargetRelockProbability(candidate, current target, &position, &ccm_k0). Weapons.dll has one call
-// (RVA 0x162387) through one import slot, and it passes the missile's own position, missile + 0x1a4.
+// (RVA 0x1b7487) through one import slot, and it passes the missile's own position, missile + 0x1a4.
 // The stock answer is ccm_k0 / 20 * IR power ratio. It then adds a global constant when the decoy is
 // behind the target on nearly the same line of sight. That constant does not depend on ccm_k0, so a
 // head-on shot at a flaring target is decoyed even with ccm_k0 = 0.001.

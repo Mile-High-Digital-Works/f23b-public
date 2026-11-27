@@ -5,7 +5,7 @@
 #include <string>
 
 namespace f23radar {
-// Independent MALICE and Block II through the native Hornet weapon path (DCS 2.9.31.29434).
+// Independent MALICE and Block II through the native Hornet weapon path (DCS 2.9.32.30490).
 // FA18C reads each station's wsType through the human payload interface (IwHumanPayload
 // vtable +0x98 station store, +0xa0 weapon inside a container). It then accepts only listed
 // stock missiles, for example the Sidewinder set at FA18C RVA 0x31b1d9 in 2.9.29.27468 (level4 22, 136, 143, 1007).
@@ -38,18 +38,18 @@ inline int projectWeaponKind(const char* text, size_t length) {
 constexpr uint16_t stockAim120B = 24, stockAim9X = 136, stockAgm88C = 65;
 constexpr uintptr_t payloadStationTypeSlot = 0x98, payloadContainerTypeSlot = 0xa0;
 constexpr uintptr_t payloadStationCountSlot = 0x1b8, payloadWeaponCountSlot = 0xd0;
-// FA18C import-table slots (2.9.31.29434, loaded image) that consume a wsType.
+// FA18C import-table slots (2.9.32.30490, loaded image) that consume a wsType.
 constexpr uintptr_t importSetMissileData = 0x75af20;      // cockpit::MissileSight::setMissileData
-constexpr uintptr_t importDescriptorByType = 0x75c520;    // wGetAmmunitionDescriptorByType
+constexpr uintptr_t importDescriptorByType = 0x75c598;    // wGetAmmunitionDescriptorByType
 constexpr uintptr_t importSidewinderNew = 0x75b380;       // cockpit::eqSidewinderNew::eqSidewinderNew
 constexpr uintptr_t importCurrentPayload = 0x75ae58;      // cockpit::c_payload, verified against live export
-constexpr uintptr_t importLaunchZone = 0x75c480;           // Weapons.dll DLZ
-constexpr uintptr_t armamentVtable = 0x76c2b8, amraamSelectorVtable = 0x76bec8;
+constexpr uintptr_t importLaunchZone = 0x75c3e0;           // Weapons.dll DLZ
+constexpr uintptr_t armamentVtable = 0x76c7c8, amraamSelectorVtable = 0x76c3d8;
 
-// The native radar-missile launch at 0x2f3a1d uses SMS+0xda14 to select a
-// station selector at +0xded0. AMRAAM is index 2 (constructor 0x2ec2e4).
-// Its getter at 0x2e6b38 reads a signed index at +0x20 into the pair vector
-// at +8. Read the same pair without advancing the native selector.
+// The native station selection at 0x43d824 uses SMS+0xda14 to choose from
+// the selector array at +0xded0. AMRAAM uses index 2.
+// The AMRAAM selector reads a signed index at +0x20 and a pair vector at +8.
+// Read the same pair without advancing the native selector.
 template<class Access>
 int amraamStation(const void* sms, const void* context, uintptr_t base, Access access) {
     if (!base || !context || !access(sms, 0xdee8, false)) return -1;
