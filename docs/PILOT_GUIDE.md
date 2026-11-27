@@ -8,7 +8,7 @@ The weapon and radar connection targets **DCS 2.9.32.30490**.
 
 ## Kneeboard card
 
-[Open the one-page card](PILOT_GUIDE.html#kneeboard).
+Open the kneeboard in the F-23B cockpit with your Kneeboard On/Off binding and page to **F-23B Kneeboard**. Both installation methods include the card. [Open the printable version](PILOT_GUIDE.html#kneeboard).
 
 | Weapon | Hornet cockpit selection | Release control |
 | --- | --- | --- |

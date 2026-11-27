@@ -22,9 +22,10 @@ RELEASE_VERSION = 'v1.6'
 STATE = '.f23b-install'  # Earlier releases kept their receipt in the DCS profile.
 DOCS = 'F-23B-docs'
 MANIFEST = DOCS + '/release.json'
+KNEEBOARD_PAGE = 'Kneeboard/F-23B/F-23B-Quick-Reference.jpg'
 OCTOBER_3_RELEASE = '40c67d86716bb002726db2da89c9ddfbffc26358'
 V14_RELEASE = 'f2cd004b6ec587cca88dda921eb3e23641232246'
-UNMANAGED = 'Move the existing F-23B aircraft, supplied livery and F-23B-docs folders to a backup location, then run setup again.'
+UNMANAGED = 'Move the existing F-23B aircraft, supplied liveries, docs and quick-reference card to a backup location, then run setup again.'
 CONNECTION_OFF = ('The F-23B weapon and radar connection is OFF for this DCS build. '
                   'Radar missile launches, including stock AIM-120C, are blocked. '
                   'MALICE, Block II, project HARM operation, radar upgrades and the 640 NM SA scale are unavailable. '
@@ -88,7 +89,7 @@ def regular_tree(path, recursive=True):
 
 
 def payload_roots(files):
-    """Own individual livery folders, never the player's whole livery directory."""
+    """Manage individual livery folders and the single supplied kneeboard page."""
     roots = set()
     for name in files:
         parts = PurePosixPath(name).parts
@@ -100,6 +101,8 @@ def payload_roots(files):
             roots.add('/'.join(parts[:3]))
         elif len(parts) > 1 and parts[0] == DOCS:
             roots.add(DOCS)
+        elif name == KNEEBOARD_PAGE:
+            roots.add(KNEEBOARD_PAGE)
         else:
             raise ValueError('Unexpected installation path: ' + name)
     return roots
@@ -140,7 +143,13 @@ def installed_files(profile, roots):
     result = {}
     for root in roots:
         folder = profile / root
-        regular_tree(folder)
+        regular_tree(folder, recursive=root != KNEEBOARD_PAGE)
+        if root == KNEEBOARD_PAGE:
+            if folder.exists():
+                if not folder.is_file():
+                    raise ValueError(UNMANAGED)
+                result[root] = native_patch.sha(folder.read_bytes())
+            continue
         if folder.is_file():
             raise ValueError(UNMANAGED)
         for file in folder.rglob('*'):

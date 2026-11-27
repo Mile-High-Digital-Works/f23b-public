@@ -2,7 +2,7 @@
 
 Requires Windows and an installed, activated **DCS: F/A-18C Hornet**.
 The v1.6 weapon and radar connection targets **DCS 2.9.32.30490**.
-Both options install the same aircraft, weapons, ten liveries and documentation.
+Both options install the same aircraft, weapons, ten liveries, the F-23B kneeboard card and documentation.
 **Multiplayer is untested. VR is untested.**
 
 The latest published downloads are v1.5.1. For a supplied candidate build, use its ZIP or setup executable with the same steps below.
@@ -40,12 +40,13 @@ Set the mod manager's target to that Saved Games profile, and disable an older p
 **Upgrade**
 
 - Close DCS and delete `Mods\aircraft\F-23B` and `Mods\aircraft\F-23B-Player` first.
-- Copy the extracted contents into the same profile.
+- Copy the extracted contents into the same profile, including `Kneeboard`.
 
 **Remove**
 
 - Close DCS and delete those two aircraft folders.
 - Delete the supplied `F23B-01-...` through `F23B-10-...` folders in `Liveries\F-23B`.
+- Delete `Kneeboard\F-23B\F-23B-Quick-Reference.jpg` to remove the supplied card. Keep your other kneeboard pages.
 - Delete `F-23B-docs` if you no longer need it.
 
 Keep any personal files before deleting an aircraft folder. Other aircraft and unrelated liveries can stay.
@@ -59,8 +60,8 @@ Licences, notices and corresponding-source details are together in `F-23B-docs`.
 4. Select **Install / Repair**.
 
 No separate Python installation is needed. Administrator permission is requested only to remove earlier F-23B game-file changes.
-Use **Remove** in setup to remove the aircraft, supplied liveries and documentation.
-Setup keeps your controls, missions and unrelated liveries.
+Use **Remove** in setup to remove the aircraft, supplied liveries, the quick-reference card and documentation.
+Setup keeps your controls, missions, unrelated liveries and personal kneeboard pages.
 If setup finds a changed supplied file, move it to a backup location before continuing.
 Run **Install / Repair** again to restore the supplied file.
 
@@ -74,7 +75,7 @@ Setup adopts an unchanged manual install when its complete file set matches a kn
 Known earlier releases are September 29, October 1, October 3, v1.4, and v1.5. The current package is also recognized.
 If files differ, setup preserves them and displays one instruction:
 
-> Move the existing F-23B aircraft, supplied livery and F-23B-docs folders to a backup location, then run setup again.
+> Move the existing F-23B aircraft, supplied liveries, docs and quick-reference card to a backup location, then run setup again.
 
 To switch from setup to manual installation, use setup's **Remove**, then follow **Install** above.
 Setup keeps its receipt outside the DCS profile, under `%LOCALAPPDATA%\F-23B\installs`.

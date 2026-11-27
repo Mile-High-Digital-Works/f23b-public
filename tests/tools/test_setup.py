@@ -38,6 +38,7 @@ class SetupTests(unittest.TestCase):
         files['Liveries/F-23B/F-23B Test/skin.dds'] = b'fixture texture'
         files[setup.DOCS + '/dcs-requirements.json'] = (self.package / 'dcs-requirements.json').read_bytes()
         files[setup.DOCS + '/LICENSE'] = b'fixture license'
+        files[setup.KNEEBOARD_PAGE] = b'fixture quick reference'
         files[setup.DOCS + '/known-installations.json'] = json.dumps({'releases': [
             {'source_commit': setup.OCTOBER_3_RELEASE, 'files': self.old_files}]}).encode()
         release = dict(name='F-23B-' + setup.RELEASE_VERSION,
@@ -100,6 +101,26 @@ class SetupTests(unittest.TestCase):
         self.assertIn('Installed release: unknown', report)
         self.assertIn(f'Files match: 0/{len(self.payload_files)}', report)
         self.assertIn(f'Missing: {len(self.payload_files)}', report)
+
+    def test_setup_owns_only_the_supplied_kneeboard_page(self):
+        page = self.profile / setup.KNEEBOARD_PAGE
+        page.parent.mkdir(parents=True)
+        personal = page.with_name('Personal Checklist.png')
+        personal.write_bytes(b'personal checklist')
+
+        page.write_bytes(b'custom page using the supplied filename')
+        with self.assertRaisesRegex(ValueError, 'Move the existing'):
+            self.setup_action('install')
+        self.assertEqual(page.read_bytes(), b'custom page using the supplied filename')
+        page.unlink()
+
+        for _ in range(2):
+            self.setup_action('install')
+            self.assertEqual(page.read_bytes(), self.payload_files[setup.KNEEBOARD_PAGE])
+            self.assertEqual(personal.read_bytes(), b'personal checklist')
+        self.setup_action('remove')
+        self.assertFalse(page.exists())
+        self.assertEqual(personal.read_bytes(), b'personal checklist')
 
     def test_complete_install_repair_remove_preserves_user_files(self):
         pin = Path(__file__).resolve().parents[2] / 'config/releases' / f'release-{setup.RELEASE_VERSION}.json'

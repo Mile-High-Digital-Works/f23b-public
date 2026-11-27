@@ -6,12 +6,15 @@ import io
 import json
 from pathlib import Path
 import subprocess
+import sys
 import zipfile
 
 from verify_source import verify
 from release_assets import branding, fix_mission
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+from setup_f23b import KNEEBOARD_PAGE
 PIN = 'config/releases/release-v1.6.json'
 DOCS = 'F-23B-docs/'
 TEXT = ('.lua', '.lods', '.txt')
@@ -105,6 +108,8 @@ def main():
         if n.endswith('.lua') and data != source_files[target]:
             raise SystemExit('Livery script differs from committed source: ' + n)
         files[target] = data
+
+    files[KNEEBOARD_PAGE] = source_files['docs/images/f23b-kneeboard.jpg']
 
     for n in NOTICES:
         files[DOCS + n] = source_files[n]
