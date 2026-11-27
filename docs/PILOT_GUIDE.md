@@ -4,8 +4,25 @@ Requires an installed, activated **DCS: F/A-18C Hornet**.
 The weapon and radar connection targets **DCS 2.9.32.30490**.
 **Multiplayer is untested. VR is untested.**
 
-[Open the printable guide](PILOT_GUIDE.html).
-Open it in a browser and select Print.
+[Open the printable guide](PILOT_GUIDE.html). Use **Print kneeboard card** to print only the quick reference.
+
+## Kneeboard card
+
+[Open the one-page card](PILOT_GUIDE.html#kneeboard).
+
+| Weapon | Hornet cockpit selection | Release control |
+| --- | --- | --- |
+| AIM-424 MALICE | A/A, AMRAAM | Trigger, second detent |
+| AIM-9X Block II | A/A, Sidewinder | Trigger, second detent |
+| AGM-88G | A/G, STORES, HARM, TOO | Weapon Release |
+
+Check Trigger (second detent), Weapon Release, Weapon Select, Sensor Control, Undesignate and Cage/Uncage under **Controls → F-23B**. With MASTER ARM set to ARM, tap the release control once and let the bay cycle finish.
+
+- **MALICE.** Designate a radar or supported network target. Keep the radar operating through impact.
+- **Block II.** Enable IR cooling and confirm a seeker lock.
+- **HARM TOO.** Assign the HARM DDI with Sensor Control. Select the emitter and press Cage/Uncage for H-OFF before each release.
+
+If **weapon and radar connection OFF** appears, radar missile launches are blocked. Use **Verify Install** in Setup to check the DCS files.
 
 ![The Hornet cockpit used by the F-23B](images/f23b-cockpit.jpg)
 
