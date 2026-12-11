@@ -1,7 +1,7 @@
 # F-23B Black Widow II v1.6.1 candidate
 
 **DCS 2.9.33.31054.1 leaves the helper off.** This build retains the v1.6 connection for DCS 2.9.32.30490.
-Setup lists the installed and required game versions under **Verify Install**.
+Setup lists the installed and required game versions under **Verify Install**. Connection failures go to `dcs.log` without a briefing popup.
 The aircraft requires Windows and an installed, activated DCS F/A-18C Hornet.
 
 ## Handling and exterior

@@ -8,20 +8,21 @@ local ranking_failed = false
 local support_reported, support_target, profile_reported, alias_reported
 local alias_ticks = 0
 local energy_reported, sa_range_reported, decoy_reported, flight_decoy_reported
-local connection_off = "F-23B weapon and radar connection OFF. MALICE, Block II, stock radar missiles (including AIM-120C), project HARM, radar upgrades and SA 640 are unavailable. "
-    .. "Flight, the native Hornet cockpit and radar, bays, lights and liveries remain available. "
-    .. "Get a compatible F-23B release: github.com/Mile-High-Digital-Works/f23b-public/releases/latest"
-local function report(message, failed, player_message)
+local function write_log(message, failed)
     if type(log) == "table" and type(log.write) == "function" then
         log.write("F23B_RADAR", failed and log.ERROR or log.INFO, message)
     end
+end
+local function report(message, failed, player_message)
+    write_log(message, failed)
     if failed and type(print_message_to_user) == "function" then
         print_message_to_user(player_message or ("F-23B: " .. message .. ". See dcs.log."))
     end
 end
 local function connection_failed(message)
     native_update = nil
-    report(message, true, connection_off)
+    -- Startup can run behind the briefing. Leave compatibility details in dcs.log.
+    write_log("F-23B weapon and radar connection OFF. " .. message, true)
     return nil, -1, nil, nil, false, 0, false
 end
 local function check_old_connection()

@@ -47,7 +47,7 @@ Setup also accepts an unchanged manual install from a known release. If the file
 The ZIP layout works with OvGME and Open Mod Manager when their target is your Saved Games DCS profile.
 Windows warns about the unsigned installer? Use the ZIP.
 
-After a DCS update, both methods still install. If the weapon and radar connection is off, the aircraft says so in game.
+After a DCS update, both methods still install. Check compatibility with **Verify Install** in Setup.
 Custom weapons, radar upgrades and SA 640 are then unavailable. Flight, the native cockpit and radar, bays, lights and liveries remain available.
 Use a compatible release before firing the custom weapons.
 

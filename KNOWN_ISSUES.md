@@ -8,7 +8,7 @@ The revised controls, landing gear and exterior await a flight check.
 - **Multiplayer is untested. VR is untested.**
 - Windows and an installed, activated F/A-18C Hornet are required.
 - The weapon and radar connection targets **DCS 2.9.32.30490**.
-- On incompatible DCS builds, the connection switches off and displays an in-game message.
+- The connection switches off on incompatible DCS builds. Check **Verify Install** or the `F23B_RADAR` entry in `dcs.log`.
 - Radar missile launches, including stock AIM-120C, are blocked while the connection is off.
 - MALICE, Block II, project HARM operation, radar upgrades and SA 640 are also unavailable.
 - Flight, the native cockpit and radar, bays, lights and liveries remain available.

@@ -27,11 +27,11 @@ assert(cue == true and az == 0.2 and el == -0.1 and valid,
     "native Sidewinder target cue was discarded")
 assert(calls==4 and #logs==2 and notices==0)
 result=0; tick(true); assert(#logs==3 and scope == true)
-result=-1; tick(); tick(); assert(calls==6 and notices==1)
+result=-1; tick(); tick(); assert(calls==6 and notices==0 and #logs==4, "connection loss must only log once")
 package.loadlib = function() return nil, "missing DLL" end
-tick=dofile(path); tick(); tick(); assert(notices==2)
+tick=dofile(path); tick(); tick(); assert(notices==0 and #logs==5 and logs[5]:find("missing DLL", 1, true))
 package.loadlib = function() error("load failure") end
-tick=dofile(path); tick(); tick(); assert(notices==3)
+tick=dofile(path); tick(); tick(); assert(notices==0 and #logs==6 and logs[6]:find("load failure", 1, true))
 package.loadlib = original
 -- Support extension values: install state once, then change-only target reports.
 local support = {1, 0, 0}
@@ -165,15 +165,14 @@ assert(#seeker_logs() == 1 and seeker_logs()[1]:find("missiles=12 undesignated=5
 for i, line in ipairs(logs) do
     if line:find("Block II seeker diag", 1, true) then assert(levels[i] == log.INFO, "seeker count reported as an error") end
 end
--- A manual installation on an unknown DCS build must give an actionable message.
+-- Loading a mission on a different DCS version must leave the briefing clear.
 package.loadlib = function() return function() return function() return -1 end end end
+local prior_messages, prior_logs = #messages, #logs
 tick = dofile(path); tick(); tick()
-assert(messages[#messages]:find("connection OFF", 1, true))
-assert(messages[#messages]:find("MALICE, Block II", 1, true))
-assert(messages[#messages]:find("AIM-120C", 1, true))
-assert(messages[#messages]:find("HARM", 1, true))
-assert(messages[#messages]:find("native Hornet cockpit", 1, true))
-assert(messages[#messages]:find("releases/latest", 1, true))
+assert(#messages == prior_messages, "compatibility popup obscured the briefing")
+assert(#logs == prior_logs + 1 and levels[#levels] == log.ERROR)
+assert(logs[#logs]:find("connection OFF", 1, true))
+assert(logs[#logs]:find("Compatibility or native-state check failed: -1", 1, true))
 -- Connection availability is separate from an absent target, including nil/error updates.
 for _, callback in ipairs({
     function() return 0 end,
@@ -191,13 +190,13 @@ for _, callback in ipairs({
 }) do
     package.loadlib = function() return function() return callback end end
     tick = dofile(path)
-    local old_notices = notices
+    local old_notices, old_logs = notices, #logs
     for _ = 1, 2 do
         local target, side, _, _, cue_valid, harm_mask, connected = tick()
         assert(target == nil and side == -1 and cue_valid == false and harm_mask == 0 and connected == false,
             "failed helper did not return a stable unavailable state")
     end
-    assert(notices == old_notices + 1, "connection failure was not bounded to one notice")
+    assert(notices == old_notices and #logs == old_logs + 1, "expected one log entry and no popup")
 end
 package.loadlib = function() return nil, "missing DLL" end
 tick = dofile(path)
@@ -218,4 +217,4 @@ assert(closed and #messages == before + 1)
 assert(messages[#messages]:find("Check all files (slow)", 1, true))
 io = original_io
 package.loadlib = original
-print("PASS: radar loader, bounded failures, native reports, flare rejection, manual-install warning and read-only legacy detection")
+print("PASS: radar loader, bounded failures, native reports, flare rejection, quiet startup diagnostics and read-only legacy detection")

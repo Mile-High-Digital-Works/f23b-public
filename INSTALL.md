@@ -85,7 +85,7 @@ Development directory links are not supported by setup.
 ## DCS updates
 
 Both methods allow installation on other DCS builds. The ZIP has no installation-time version check.
-The aircraft checks the connection in game and shows **weapon and radar connection OFF** when it cannot connect.
+Use **Verify Install** in Setup to check compatibility. The aircraft records connection failures in `dcs.log` under `F23B_RADAR`.
 Radar missile launches, including stock AIM-120C, are blocked while the connection is off.
 MALICE, Block II, project HARM operation, radar upgrades and the 640 NM SA scale are also unavailable.
 Flight, the native Hornet cockpit and radar, bays, lights and liveries remain available.

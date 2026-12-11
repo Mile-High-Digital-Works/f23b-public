@@ -22,7 +22,7 @@ Check Trigger (second detent), Weapon Release, Weapon Select, Sensor Control, Un
 - **Block II.** Enable IR cooling and confirm a seeker lock.
 - **HARM TOO.** Assign the HARM DDI with Sensor Control. Select the emitter and press Cage/Uncage for H-OFF before each release.
 
-If **weapon and radar connection OFF** appears, radar missile launches are blocked. Use **Verify Install** in Setup to check the DCS files.
+Use **Verify Install** in Setup to check the DCS files. Radar missile launches are blocked while the connection is off.
 
 ![The Hornet cockpit used by the F-23B](images/f23b-cockpit.jpg)
 
@@ -101,7 +101,7 @@ Choose an **F-23B |** livery in the mission editor or rearming menu.
 
 ## Connection and limits
 
-If **weapon and radar connection OFF** appears, install a release compatible with your DCS version.
+The aircraft records connection failures in `dcs.log` under `F23B_RADAR`. Check the supported DCS version in the release notes.
 MALICE, Block II, radar upgrades and SA 640 are unavailable while the connection is off.
 Flight, the native cockpit and radar, bays, lights and liveries remain available.
 
