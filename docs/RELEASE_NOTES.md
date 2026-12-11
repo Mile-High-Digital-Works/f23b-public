@@ -12,7 +12,8 @@ The aircraft requires Windows and an installed, activated DCS F/A-18C Hornet.
 
 - Thrust changes smoothly as the throttles cross the afterburner detent.
 - Small corrections and roll stops move the control surfaces. Split speedbrakes preserve roll corrections.
-- The outboard flaperons droop on approach. Each V-tail fin turns about a single hinge.
+- The outboard flaperons droop on approach. Each outer panel turns on a single hinge and clears the wing through its travel.
+- Each V-tail fin turns about a single hinge.
 - Unequal flap positions affect the corresponding wing. Unequal main gear extension produces yaw in flight.
 - Nosewheel steering, tire rotation, gear linkages and the nose-gear hose follow the gear position.
 
