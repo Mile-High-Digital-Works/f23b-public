@@ -6,6 +6,10 @@ The aircraft requires Windows and an installed, activated DCS F/A-18C Hornet.
 
 ## Handling and exterior
 
+- Intake shading follows the bend behind each lip.
+- The nozzle finish follows each of the 18 petals. The liner, seals and rim reflect light differently.
+- A brighter center fades to orange across the high-power face. The short plume and separate engine controls remain unchanged.
+
 - Thrust changes smoothly as the throttles cross the afterburner detent.
 - Small corrections and roll stops move the control surfaces. Split speedbrakes preserve roll corrections.
 - The outboard flaperons droop on approach. Each V-tail fin turns about a single hinge.
