@@ -1,6 +1,7 @@
 # Known limitations
 
-The v1.6 helper compatibility update has offline checks against a stock Hornet capture.
+**v1.6.1 candidate** — The helper stays off on DCS 2.9.33.31054.1. Reinstalling this build will not restore the connection.
+The revised controls, landing gear and exterior await a flight check.
 
 ## Compatibility
 

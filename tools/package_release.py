@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: MIT
-"""Package the pinned flown aircraft files with the committed source."""
+"""Package the pinned aircraft files with the committed source."""
 import argparse
 import hashlib
 import io
@@ -15,7 +15,7 @@ from release_assets import branding, fix_mission
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from setup_f23b import KNEEBOARD_PAGE
-PIN = 'config/releases/release-v1.6.json'
+PIN = 'config/releases/release-v1.6.1.json'
 DOCS = 'F-23B-docs/'
 TEXT = ('.lua', '.lods', '.txt')
 NOTICES = ['LICENCE.md', 'CREDITS.md', 'INSTALL.md', 'KNOWN_ISSUES.md',
@@ -45,7 +45,7 @@ def zip_bytes(files):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--runtime-dir', type=Path, required=True,
-                        help='Folder that contains the flown F-23B and F-23B-Player module folders')
+                        help='Folder that contains the staged F-23B and F-23B-Player module folders')
     parser.add_argument('--liveries-dir', type=Path, required=True,
                         help='Folder containing the ten pinned F23B livery folders')
     parser.add_argument('--pin', default=PIN,
@@ -157,7 +157,7 @@ def main():
     (output / 'SHA256SUMS.txt').write_text(checksums, encoding='utf-8')
     (output / 'RELEASE_NOTES.md').write_bytes(source_files['docs/RELEASE_NOTES.md'])
     kept = sum(1 for n in files if n.startswith('Mods/aircraft/'))
-    print(f'PASS: {kept} flown module files; {len(pin["removed"])} unused files removed; source commit {commit}')
+    print(f'PASS: {kept} staged module files; {len(pin["removed"])} unused files removed; source commit {commit}')
     print(output)
     print(checksums)
 

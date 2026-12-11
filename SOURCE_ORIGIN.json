@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "description": "Corresponding software source for F-23B v1.6. Historical implementations remain in their release commits.",
+  "description": "Corresponding software source for F-23B v1.6.1. Historical implementations remain in their release commits.",
   "unchanged_files": {
     "COPYING": "3972dc9744f6499f0f9b2dbf76696f2ae7ad8af9b23dde66d6af86c9dfb36986",
     "LICENSES/MIT.txt": "b2ffc91f892b8977a39d4c5e592cea65a29c43c119eb9ec88bda34ce618f7c75",
@@ -20,7 +20,7 @@
     "native/radar-helper/SaRangeHook_test.cpp": "7875cf697b25bad5c86f3162c183a6ebd81f4aec48e5c13548e4b101c78123ad"
   },
   "v1_5": {
-    "bridge_sha256": "3bd7fe7346e1a57320e3eaefbcc8071fb3ece67b86110ddbadbebd7706177a02",
+    "bridge_sha256": "d054d06de2bbff4e59e1a700da337f8453ea22f30f9b99a77cf4be576bb8751a",
     "files": {
       "Mods/aircraft/F-23B-Player/Cockpit/ExteriorVisuals/BridgeCommands.lua": "1f95549e0a26be7e8456abfcc9105a888ff5f10ab8a4319489aef16e98ae2318",
       "Mods/aircraft/F-23B-Player/Cockpit/ExteriorVisuals/ExteriorVisualAdapter.lua": "ca454a48c252d1f2eead05ca738b9e09df5fdead405c51b5554907ec67b50e0c",
@@ -33,11 +33,11 @@
       "native/flight-core/bridge_context.hpp": "cfdce5b62de1918d39799956dd3d3ef993163550eb2451a7676927a7423033d5",
       "native/flight-core/calibration_replay.py": "f252e1d3d7d608400c94ce76cd56c595f2ff37f56d08857f7acf5c2f9ea13c42",
       "native/flight-core/calibration_replay_test.py": "5520d4b617434bd1efb8187b71865228659e580ad3c74c10a60b1ac7f5948000",
-      "native/flight-core/core.hpp": "bfca45b4364169fdc4a54b7474c8693c8e24a74f3ec26074b69e1f4b16ab4458",
-      "native/flight-core/core_test.cpp": "24ba72455713a5ea4662dcd6852233ace36118603d1f72ab5ecbc61b00c012d0",
+      "native/flight-core/core.hpp": "238645d9f79316e4a560c4a842ddd75a083d0ff54320a2acf1057bec70146c9b",
+      "native/flight-core/core_test.cpp": "53f9e10530999228639525100805aae8a44d7e9a6fb1f9aa26cb8a25c04889ae",
       "native/flight-core/development_options.hpp": "a30578e31ad6f0c3f4dec946e292f9241b8c0ddd7f54fdc1190f275f67a3a4f5",
       "native/flight-core/fitted_parameters.hpp": "2a4cbfb9456f4811f731e58b3a7583375d68b6df822edc0ae9ccc17c1773e2cb",
-      "native/flight-core/offline_api.cpp": "e5369abddf3f387fadcb70521810098c94702952f7265ae370f46a3c48ad715a",
+      "native/flight-core/offline_api.cpp": "ea094d5f455e67c6e0c3419b1625995920b0e1b0f269cfd61d45a4c5014530c2",
       "native/flight-core/recorded_trim.hpp": "5b63a73037d64ac305e1937198b973ffb380a42b64ab3621dbdb1509c357eb69",
       "native/flight-core/replay.cpp": "bd181b45fd298bdd5a1b966069c844c78afbe8b58f44d07b2e08d7f3be87a334",
       "native/flight-core/tuning.hpp": "9ae6ecec3eefe5e626b2ec4edc72c6200bc12c64f9a54078e9570ae584d02c63",
@@ -51,8 +51,8 @@
       "native/force-bridge/ground_yaw_tests.cpp": "af61d695cd2f844fb8c9af29b2064aafa3305a95e08279b8e5146e74a271c952",
       "native/force-bridge/native_exports.txt": "005800e3510b11a764e9bf62a1b5ed7091da7165fd9b144816ea04b4aae4d181",
       "native/force-bridge/native_loader.cpp": "4de6b4f8798eedaa908b378b1e398adf8ae966b2adb07fade6517bead66b7be3",
-      "native/force-bridge/propulsion.hpp": "7786b46665f04c752a1060e4e3fb2569f76b17b21868b3972ea7b6ea4383237d",
-      "native/force-bridge/propulsion_tests.cpp": "ce2619677a878f1c8de9b16f8f0618217927b3d4f2ef177508d9dda78ae77fd6",
+      "native/force-bridge/propulsion.hpp": "92d5846e05e9fadf6dd2b3a1fa710a7a51a569a663564fa4f8787fb3a6bce339",
+      "native/force-bridge/propulsion_tests.cpp": "f890fb228d2a9e402ebf8a1ae48908c9d702469aa3ad53750b5cfb0afd04e946",
       "native/force-bridge/steering.hpp": "19dac44d26a3f33ca634762ae846d4c4b7478cfcfd9b3794bc6150e0bbbb4431",
       "native/force-bridge/steering_tests.cpp": "793eaecf974a8bfa406dd8e5bd5ab9deedbaca69e8feb3a506e8f3998ae30e2a",
       "native/radar-helper/PayloadAlias.h": "1b3921e79ec00086f3b81dc3a2270d86daea5b7e6086e13b48202d778ad48e5c",
@@ -85,10 +85,18 @@
       "native/radar-helper/MaliceRecovery.h": "e509f71f2c74c1967f22dbb5a3a2ef392c8f540b3824452af7e860d58da6c035",
       "native/radar-helper/MaliceRecovery_test.cpp": "794df5afc9c9322d9d133227f09d7424b591789b5f1931b5019b34da487d674a",
       "native/radar-helper/build.ps1": "f51d1fd066dcea51c379c4e4c10b04706351c0c0d81f5533c70ea1cbb9ddc1c7",
-      "README.md": "eabb3fe6a92226ab4944761969ce8b2efdf9fe6bf1525485676dce67cbdb2316",
+      "README.md": "01518a1dfcaf2297b67b0a60a3f6467ccff562d5c344b3a7aedb89d0191a4ba2",
       "Mods/aircraft/F-23B/Shapes/F-23B.lods": "9ff3bb282370824787bc05e76f7d9b0e65220b7f88e6ce88522f06dba8c7abe5",
       "native/radar-helper/RankingHook.h": "79646cec6ef68f4080070b553fe6325c0db77179a3213765bbd7a92bfcd3ba59",
-      "native/radar-helper/SaRangeHook.h": "b04beb4166c6fd9c0cdd31bfa2db62acc5f0f89e56c247b688610efa8e654fb7"
+      "native/radar-helper/SaRangeHook.h": "b04beb4166c6fd9c0cdd31bfa2db62acc5f0f89e56c247b688610efa8e654fb7",
+      "native/flight-core/bridge_model.cpp": "513019d97da1abcf70b82331ccd58a596a381101adebb2616c2b46b49b322e0b",
+      "native/flight-core/bridge_model.hpp": "9dddcd46e37b6de63c5108de7c49f66070c2619f2966167959f92349733fdb58",
+      "native/flight-core/bridge_model_test.cpp": "849575a1df4ae7012ca575e792d133f21896cb1c11f782e7d92a7806bf301d2f",
+      "native/flight-core/surface_motion.hpp": "f8e77ef36f1b04c3faf69835345cf477277835c2aa2d166f0873b34f8e786e03",
+      "native/force-bridge/bridge.cpp": "7322c8e7e78dda1096a5ab5b8a390b8526a75930b6f41f571fd2ea0b20847426",
+      "native/force-bridge/control_output_tests.cpp": "d1f1826c11d0c80b9ca1448fb5629e35b48702e0c29c8a846842f61154d39c35",
+      "native/force-bridge/sdk_adapter.hpp": "b093bb0308e62ccbd8bb8f9528ef47246ba934ce2f33ae919b93a787d922f993",
+      "native/force-bridge/telemetry.hpp": "ed2066cb99b55ff11ba4f60a361717f52df46c22b65b83c55bbc9b42d478aeba"
     },
     "helper_sha256": "c42314df2ad8c6726eab06eada349622fd7256184833a01cac827da7d0e3cbb6"
   }

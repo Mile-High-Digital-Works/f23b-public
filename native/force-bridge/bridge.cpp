@@ -7,6 +7,7 @@
 #include <filesystem>
 #include <fstream>
 #include <iomanip>
+#include <numbers>
 #include "sdk_adapter.hpp"
 #include "propulsion.hpp"
 #include "steering.hpp"
@@ -105,24 +106,37 @@ void suspension_feedback(int index, const ed_fm_suspension_info* info) {
 }
 
 void draw_native(float* arguments, std::size_t count) {
+    // DCS may reuse the prior frame's array. Undo our inboard display overlay
+    // before the native callback so an unwritten slot cannot become flap lift.
+    const auto restore_native_flap=[&](std::size_t index,double raw,double shown) {
+        if(arguments && index<count && raw!=shown && arguments[index]==static_cast<float>(shown))
+            arguments[index]=static_cast<float>(raw);
+    };
+    restore_native_flap(9,runtime.input.flap_extension.right,runtime.last_drawn_flaps.right);
+    restore_native_flap(10,runtime.input.flap_extension.left,runtime.last_drawn_flaps.left);
     native_draw(arguments, count);
     if (arguments && count > 5) last_native_gear_draw = {arguments[0], arguments[5], arguments[3]};
-    // Argument 2 shows the nosewheel angle. Keep it equal to the steering angle
-    // that DCS receives from parameter().
-    const double native_yaw = native_parameter ? native_parameter(ED_FM_SUSPENSION_0_WHEEL_YAW) : 0.0;
-    if (arguments && count > 2 && std::abs(native_yaw) > 1e-6) {
-        const double shown = arguments[2] * f23b::bridge::nose_wheel_yaw(native_yaw, ground_speed()) / native_yaw;
-        arguments[2] = static_cast<float>(std::clamp(shown, -1.0, 1.0));
+    // The exported nosewheel points 90 degrees left at argument +1.
+    // Use the suspension's actual steering angle. The host owns free-caster motion.
+    if (arguments && count > 2 && native_parameter
+        && native_parameter(ED_FM_SUSPENSION_0_WHEEL_SELF_ATTITUDE) == 0.0) {
+        constexpr double steering_endpoint_rad = std::numbers::pi / 2.0;
+        const double yaw = parameter(ED_FM_SUSPENSION_0_WHEEL_YAW);
+        if (std::isfinite(yaw)) arguments[2] = static_cast<float>(yaw / steering_endpoint_rad);
     }
-    // Native right/left flap positions also drive the exterior model.
-    // Use their mean for the existing combined lift and drag terms.
-    constexpr std::size_t right_flap_argument = 9;
-    constexpr std::size_t left_flap_argument = 10;
-    if (arguments && count > left_flap_argument) {
-        const double right = std::clamp(finite_or(arguments[right_flap_argument]), 0.0, 1.0);
-        const double left = std::clamp(finite_or(arguments[left_flap_argument]), 0.0, 1.0);
-        runtime.input.flap_extension = (right + left) * 0.5;
-    }
+    // Only the raw actuator sample drives the flap force on that side.
+    // A dropped sample holds that side's last valid position until it recovers.
+    const auto read_surface=[&](std::size_t index,double& position,double minimum) {
+        if(arguments && index<count) {
+            position=std::clamp(finite_or(arguments[index],position),minimum,1.);
+            arguments[index]=static_cast<float>(position);
+        }
+    };
+    read_surface(9,runtime.input.flap_extension.right,0.);
+    read_surface(10,runtime.input.flap_extension.left,0.);
+    // Preserve native leading-edge scheduling, including any negative travel.
+    read_surface(13,runtime.leading_edge.right,-1.);
+    read_surface(14,runtime.leading_edge.left,-1.);
     // Hornet exterior argument 21 is the deployed speedbrake fraction.
     // Read it after the native draw callback so automatic retraction also removes drag.
     constexpr std::size_t speedbrake_argument = 21;
@@ -131,6 +145,8 @@ void draw_native(float* arguments, std::size_t count) {
     if (arguments) write_control_arguments(count, [&](std::size_t index, float value) {
         arguments[index] = value;
     });
+    if(arguments && count>9)runtime.last_drawn_flaps.right=arguments[9];
+    if(arguments && count>10)runtime.last_drawn_flaps.left=arguments[10];
 }
 
 double shake_for_active_forces() {
@@ -149,10 +165,15 @@ void simulate_native_engines(double dt) {
         ED_FM_SUSPENSION_1_GEAR_POST_STATE,
         ED_FM_SUSPENSION_2_GEAR_POST_STATE
     };
-    double gear_extension = 0.0;
-    for (const auto parameter : gear_state_parameters)
-        gear_extension += std::clamp(finite_or(native_parameter(parameter)), 0.0, 1.0);
-    runtime.input.gear_extension = gear_extension / gear_state_parameters.size();
+    std::array<double,3> gear_positions{};
+    bool valid_main_positions = true;
+    for (std::size_t leg=0; leg<gear_positions.size(); ++leg) {
+        const double position = native_parameter(gear_state_parameters[leg]);
+        if (leg != 0 && !std::isfinite(position)) valid_main_positions = false;
+        gear_positions[leg] = std::clamp(finite_or(position), 0.0, 1.0);
+    }
+    runtime.input.gear_extension = (gear_positions[0] + gear_positions[1] + gear_positions[2]) / 3.0;
+    runtime.input.main_gear_left_minus_right = valid_main_positions ? gear_positions[1] - gear_positions[2] : 0.0;
     runtime.input.wheel_brake = native_parameter(ED_FM_SUSPENSION_1_RELATIVE_BRAKE_MOMENT) > 0.1;
     // Native engines own spool, combustion and base fuel burn. The independent
     // core supplies aerodynamics/FCS. Thrust-linked extra burn is applied below.
@@ -169,12 +190,9 @@ void simulate_native_engines(double dt) {
         flow[i] = native_parameter(base + (ED_FM_ENGINE_1_FUEL_FLOW - ED_FM_ENGINE_1_RPM));
         const double related_rpm = native_parameter(base + (ED_FM_ENGINE_1_RELATED_RPM - ED_FM_ENGINE_1_RPM));
 #ifdef F23B_INDEPENDENT_CORE
-        // The recorded MIL command is axis -0.55, normalized to 0.775 by
-        // the retained SDK adapter. Selecting the augmented range restores
-        // the accepted gain immediately; native combustion/spool remain native.
         const double throttle=i==0?runtime.input.throttle_left:runtime.input.throttle_right;
         f23b::bridge::add_native_engine(runtime.output,runtime.mass,i,thrust[i],flow[i],related_rpm,
-            runtime.output.mach,throttle>.775001,f23b::flight_core::runtime_dry_thrust,throttle);
+            runtime.output.mach,f23b::flight_core::runtime_dry_thrust,throttle);
 #else
         f23b::bridge::add_native_engine(runtime.output,runtime.mass,i,thrust[i],flow[i],related_rpm);
 #endif

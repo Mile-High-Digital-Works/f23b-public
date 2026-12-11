@@ -27,38 +27,45 @@ inline double native_engine_gain(double related_rpm) {
     const double blend = std::clamp((related_rpm - 0.30) / 0.40, 0.0, 1.0);
     return 1.0 + (native_thrust_scale - 1.0) * blend * blend * (3.0 - 2.0 * blend);
 }
-inline double development_engine_gain(double related_rpm,double mach,bool augmented,const DryThrustSettings& settings) {
+// Axis -0.55 in the recorded MIL-power setting maps to 0.775 in the adapter.
+inline constexpr double maximum_dry_throttle = .775;
+inline double development_engine_gain(double related_rpm,double mach,double throttle,const DryThrustSettings& settings) {
     const double original=native_engine_gain(related_rpm);
-    if(!settings.enabled||augmented||!std::isfinite(mach)||mach<=settings.start_mach)return original;
+    if (!settings.enabled || !std::isfinite(mach) || mach <= settings.start_mach) return original;
+    if (std::isfinite(throttle) && throttle >= 1.) return original;
     const double blend=std::clamp((mach-settings.start_mach)/(settings.end_mach-settings.start_mach),0.,1.);
     const double smooth=blend*blend*(3.-2.*blend);
     // Delay most of the reduction until above the transonic drag rise;
     // otherwise a second, lower dry equilibrium prevents reaching Mach 2.
     const double powered_gain=2.+(settings.end_gain-2.)*smooth*smooth*smooth;
     // Keep the idle correction and native spool response; only powered gain changes.
-    return 1.+(original-1.)*(powered_gain-1.);
+    const double dry_gain=1.+(original-1.)*(powered_gain-1.);
+    if (!std::isfinite(throttle) || throttle <= maximum_dry_throttle) return dry_gain;
+    const double travel=(throttle-maximum_dry_throttle)/(1.-maximum_dry_throttle);
+    // Blend only the F-23B correction. The native engine supplies thrust and spool response.
+    return dry_gain + (original - dry_gain) * travel * travel * (3. - 2. * travel);
 }
 // Recorded run-env-15k, Mach 0.9 to 1.0: mean applied idle thrust / mean
 // applied maximum-dry thrust. Native spool and fuel flow remain unchanged.
 inline constexpr double supersonic_idle_fraction = 0.07753250092245408;
 inline double supersonic_idle_factor(double mach,double throttle,const DryThrustSettings& settings) {
     // candidate-2 disables the development dry settings, preserving its thrust.
-    if(!settings.enabled||!std::isfinite(mach)||!std::isfinite(throttle)||mach<=1.2||throttle>=.775)return 1.;
+    if(!settings.enabled||!std::isfinite(mach)||!std::isfinite(throttle)||mach<=1.2||throttle>=maximum_dry_throttle)return 1.;
     const double blend=std::clamp((mach-1.2)/.1,0.,1.);
     const double weight=blend*blend*(3.-2.*blend);
-    return 1.-weight*(1.-supersonic_idle_fraction)*(1.-std::clamp(throttle/.775,0.,1.));
+    return 1.-weight*(1.-supersonic_idle_fraction)*(1.-std::clamp(throttle/maximum_dry_throttle,0.,1.));
 }
 inline double add_native_engine(performance::Output& output,
     const performance::MassState& mass, std::size_t engine,
     double native_thrust_n, double native_flow_kg_s, double related_rpm,
-    double mach=0.,bool augmented=false,const DryThrustSettings& settings={},double throttle=.775) {
+    double mach=0.,const DryThrustSettings& settings={},double throttle=maximum_dry_throttle) {
     // Engine-axis locations match VisualConfig.lua. Straight axial thrust;
     // no virtual vectoring or independently running second engine simulation.
     constexpr double axis_y_m = -0.320670754;
     constexpr double half_spacing_m = 1.311020017;
     const bool burning = std::isfinite(native_flow_kg_s) && native_flow_kg_s > .0001;
     const double thrust = burning && std::isfinite(native_thrust_n)
-        ? std::max(0.0, native_thrust_n) * development_engine_gain(related_rpm,mach,augmented,settings)
+        ? std::max(0.0, native_thrust_n) * development_engine_gain(related_rpm,mach,throttle,settings)
             * supersonic_idle_factor(mach,throttle,settings) : 0.0;
     const double axis_z_m = engine == 0 ? -half_spacing_m : half_spacing_m;
     output.force_n.x += thrust;

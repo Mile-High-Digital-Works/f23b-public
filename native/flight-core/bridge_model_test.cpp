@@ -27,18 +27,87 @@ double native_value(unsigned index) {
     }
 }
 double native_fuel_value() { return 1000.; }
+double steady_engine_value(unsigned index) {
+    switch (index) {
+    case ED_FM_ENGINE_1_THRUST: case ED_FM_ENGINE_2_THRUST: return 10000.;
+    case ED_FM_ENGINE_1_FUEL_FLOW: case ED_FM_ENGINE_2_FUEL_FLOW: return 1.;
+    case ED_FM_ENGINE_1_RELATED_RPM: case ED_FM_ENGINE_2_RELATED_RPM: return .9;
+    default: return native_value(index);
+    }
+}
 float brake_position{};
 std::array<float,2> flap_positions{};
+bool write_native_flaps=true;
 int last_command{};
 void native_command(int command,float) { last_command=command; }
 void native_draw_state(float* args,std::size_t count) {
-    if(args&&count>10) {
+    if(write_native_flaps&&args&&count>10) {
         args[9]=flap_positions[0];
         args[10]=flap_positions[1];
     }
     if(args&&count>21)args[21]=brake_position;
 }
+void check_keyboard_throttle() {
+    const auto command=reinterpret_cast<decltype(&own_ed_fm_set_command)>(
+        f23b_select_callback("ed_fm_set_command",reinterpret_cast<FARPROC>(&native_command)));
+    const auto simulate=reinterpret_cast<decltype(&own_ed_fm_simulate)>(
+        f23b_select_callback("ed_fm_simulate",reinterpret_cast<FARPROC>(&native_simulation)));
+    f23b_select_callback("ed_fm_get_param",reinterpret_cast<FARPROC>(&native_value));
+    f23b_select_callback("ed_fm_get_internal_fuel",reinterpret_cast<FARPROC>(&native_fuel_value));
+    const auto positions=[](double left,double right) {
+        return std::abs(runtime.input.throttle_left-left)<1e-10 &&
+               std::abs(runtime.input.throttle_right-right)<1e-10;
+    };
+    own_ed_fm_hot_start_in_air();
+    command(2005,.5f); command(2006,-.5f);
+    command(1032,1); simulate(.25);
+    check(positions(.30,.80),"common increase must retain split throttle positions");
+    command(1034,1); simulate(.25);
+    check(positions(.30,.80),"releasing the key must stop both throttles");
+    command(1033,1); simulate(.5);
+    check(positions(.20,.70),"common decrease must retain split throttle positions");
+    command(2005,1); command(2006,-1);
+    command(1032,1); simulate(.25);
+    check(positions(.05,1.),"one throttle at maximum must not stop the other increasing");
+    command(1033,1); simulate(.5);
+    check(positions(0.,.90),"one throttle at idle must not stop the other decreasing");
+    command(2004,0); simulate(.25);
+    check(positions(.50,.50),"common analog input must stop keyboard motion");
+    command(1032,1); simulate(.5);
+    check(positions(.60,.60),"matched throttles keep the existing keyboard rate");
+}
+void check_keyboard_reversals() {
+    const auto command=reinterpret_cast<decltype(&own_ed_fm_set_command)>(
+        f23b_select_callback("ed_fm_set_command",reinterpret_cast<FARPROC>(&native_command)));
+    const std::array axes{&runtime.input.pitch,&runtime.input.roll,&runtime.input.yaw};
+    const std::array analog{&runtime.input.analog_pitch,&runtime.input.analog_roll,&runtime.input.analog_yaw};
+    for(int axis=0;axis<3;++axis) {
+        const int first=193+4*axis;
+        for(int direction : {0,1}) {
+            const int down=first+2*direction;
+            const int opposite=first+2*(1-direction);
+            const double sign=(direction==0?-1.:1.)*(axis==2?-1.:1.);
+            own_ed_fm_hot_start_in_air();
+            command(down,1);command(opposite,1);
+            check(*axes[axis]==-sign,"last keyboard direction pressed owns the axis");
+            command(down,1);
+            check(*axes[axis]==-sign,"a repeated start must not retake the axis");
+            command(down+1,1);
+            check(*axes[axis]==-sign,"releasing the first key must preserve the held opposite key");
+            command(opposite+1,1);
+            check(*axes[axis]==0,"releasing both keys must center the axis");
+            command(down,1);command(opposite,1);command(opposite+1,1);
+            check(*axes[axis]==sign,"releasing the last key pressed must restore the first held key");
+            command(2001+axis,.25f);command(down+1,1);
+            check(*analog[axis]&&*axes[axis]==(axis==2?-.25:.25),"a stale key release must preserve the analog input");
+            command(down,1);own_ed_fm_hot_start_in_air();command(opposite,1);command(opposite+1,1);
+            check(*axes[axis]==0,"air-start must clear held keys");
+        }
+    }
+}
 int main() {
+    check_keyboard_throttle();
+    check_keyboard_reversals();
     static_assert(std::is_same_v<decltype(&own_ed_fm_set_current_state),PFN_CURRENT_STATE>);
     static_assert(std::is_same_v<decltype(&own_ed_fm_set_current_state_body_axis),PFN_CURRENT_STATE_BODY_AXIS>);
     static_assert(std::is_same_v<decltype(&own_ed_fm_set_current_mass_state),PFN_CURRENT_MASS_STATE>);
@@ -80,6 +149,35 @@ int main() {
     perf::Model model;
     const auto stopped=model.step(.006,a,m,rest,u);
     check(stopped.force_n.x==0&&stopped.force_n.y==0&&stopped.force_n.z==0&&stopped.moment_n_m.x==0&&stopped.moment_n_m.y==0&&stopped.moment_n_m.z==0,"actual bridge model at rest");
+    perf::PilotInput visual_input;
+    visual_input.pitch=1.;
+    model.reset();
+    const auto one_step=model.step(.05,a,m,rest,visual_input).controls.pitch_command;
+    model.reset();
+    double shown=0.;
+    for(int frame=0;frame<5;++frame) {
+        const double next=model.step(.01,a,m,rest,visual_input).controls.pitch_command;
+        check(next>shown && next-shown<=.040000001,"pitch hinges move progressively at the retained slew rate");
+        shown=next;
+    }
+    check(std::abs(one_step-shown)<1e-12,"pitch hinge timing is independent of draw frame rate");
+    visual_input.pitch=-1.;
+    check(std::abs(model.step(.01,a,m,rest,visual_input).controls.pitch_command-(shown-.04))<1e-12,
+          "a reversal continues from the current surface position");
+    // Identical five-percent input with no initial rotation, followed by the
+    // same centered stick in an established right roll. Test the flown Model.
+    const auto roll_surface=[&](double kias,double stick,double roll_rate) {
+        perf::PilotInput input;input.roll=stick;
+        perf::BodyState level;level.velocity_body_m_s.x=kias/core::knots_per_m_s;
+        level.angular_rate_rad_s.x=roll_rate;
+        model.reset();
+        return model.step(.25,perf::Atmosphere{},m,level,input).controls.roll_command;
+    };
+    const double slow=roll_surface(150,.05,0),fast=roll_surface(450,.05,0);
+    check(slow>fast && fast>0,"an identical small roll onset needs more hinge travel at low speed");
+    check(roll_surface(250,0,.12)<0,"centered stick drives opposite travel to arrest a right roll");
+    check(std::abs(roll_surface(250,0,.12)+roll_surface(250,0,-.12))<1e-12,"roll arrest mirrors");
+    check(roll_surface(250,0,0)==0,"settled wings keep neutral roll travel");
     // Use the actual start callback, with an isolated profile. File changes
     // during a flight cannot change active parameters until the next start.
     const auto profile=std::filesystem::temp_directory_path()/("F23B-tuning-test-"+std::to_string(GetCurrentProcessId()));
@@ -142,9 +240,19 @@ int main() {
     const auto clean=force_for_brake(0);
     command(147,1);
     check(last_command==147,"legacy brake input still reaches the Hornet");
+    runtime.output.controls={};
     const auto extended=force_for_brake(1);
     check(extended<clean&&args[21]==1,"native deployed brake adds drag and preserves its draw argument");
+    check(args[9]==1&&args[10]==1&&args[11]>.77f&&args[11]<.79f&&args[12]==args[11],
+          "deployed brake lowers both inner panels and raises both outer panels");
+    write_native_flaps=false;
+    for(int frame=0;frame<3;++frame) {
+        check(force_for_brake(1)==extended && runtime.input.flap_extension.mean()==0,
+              "a reused draw buffer cannot feed visual braking into flap forces");
+    }
     check(force_for_brake(0)==clean,"native automatic retraction clears drag without a retract command");
+    check(args[9]==0&&args[10]==0,"brake retraction restores the individual raw flap positions");
+    write_native_flaps=true;
     command(3035,-1);
     check(last_command==3035,"Hornet HOTAS input still reaches the native callback");
     const auto quarter=force_for_brake(.25f);
@@ -184,6 +292,72 @@ int main() {
     check(last_command==430&&force_for_gear({0,0,1})<gear_up,
           "the retract command reaches the Hornet without removing drag from a stuck main");
     check(force_for_gear({0,0,0})==gear_up,"gear drag clears when all native legs retract");
+    const auto check_mirrored_gear=[&](double travel) {
+        force_for_gear({0,0,0});
+        const auto clean=runtime.output;
+        force_for_gear({travel,0,0});
+        const auto nose=runtime.output;
+        force_for_gear({0,travel,0});
+        const auto left=runtime.output;
+        force_for_gear({0,0,travel});
+        const auto right=runtime.output;
+        // Isolate the existing one-leg drag using the equal-drag, centreline nose case.
+        const double expected_yaw=(clean.force_n.x-nose.force_n.x)*2.2179285;
+        const double expected_roll=(nose.force_n.y-clean.force_n.y)*2.2179285;
+        check(expected_yaw>0 && std::abs(left.moment_n_m.y-nose.moment_n_m.y-expected_yaw)<1e-7
+              && std::abs(right.moment_n_m.y-nose.moment_n_m.y+expected_yaw)<1e-7,
+              "extra main gear drag yaws toward the extended side");
+        check(std::abs(left.moment_n_m.x-nose.moment_n_m.x-expected_roll)<1e-7
+              && std::abs(right.moment_n_m.x-nose.moment_n_m.x+expected_roll)<1e-7
+              && left.moment_n_m.z==nose.moment_n_m.z && right.moment_n_m.z==nose.moment_n_m.z,
+              "off-axis gear drag acts at the measured lateral axle position");
+        for(const auto& result:{left,right}) {
+            check(result.force_n.x==nose.force_n.x && result.force_n.y==nose.force_n.y
+                  && result.force_n.z==nose.force_n.z,"applying one leg's drag at its axle preserves net force");
+        }
+        force_for_gear({0,.5*travel,.5*travel});
+        check(runtime.output.moment_n_m.x==nose.moment_n_m.x && runtime.output.moment_n_m.y==nose.moment_n_m.y,
+              "equal main positions cancel the gear moment");
+    };
+    check_mirrored_gear(1.);
+    force_for_gear({.75,.5,.5});
+    const auto equal_mains=runtime.output;
+    for(const auto& dropped: {std::array{.75,std::numeric_limits<double>::quiet_NaN(),1.},
+                              std::array{.75,1.,std::numeric_limits<double>::infinity()}}) {
+        force_for_gear(dropped);
+        check(runtime.output.force_n.x==equal_mains.force_n.x
+              && runtime.output.moment_n_m.y==equal_mains.moment_n_m.y,
+              "a missing main sample preserves aggregate drag without inventing gear yaw");
+        force_for_gear({.75,1.,0});
+        check(runtime.output.moment_n_m.y>equal_mains.moment_n_m.y,
+              "the first valid pair restores differential gear drag");
+    }
+    force_for_gear({0,1.,0});
+    const auto valid_mains=runtime.output;
+    force_for_gear({std::numeric_limits<double>::quiet_NaN(),1.,0});
+    check(runtime.output.force_n.x==valid_mains.force_n.x && runtime.output.moment_n_m.y==valid_mains.moment_n_m.y,
+          "an invalid nose sample preserves the measured difference between the mains");
+    const auto prior_body=runtime.body;
+    runtime.body.velocity_body_m_s={137,-14,12};
+    runtime.body.wind_body_m_s={9,-2,-4};
+    runtime.body.sideslip_rad=.124;
+    runtime.body.roll_rad=.48;
+    brake_position=.5f;
+    draw(args.data(),args.size());
+    check_mirrored_gear(.375);
+    ed_fm_suspension_info ground_contact{};
+    ground_contact.struct_compression=.03;
+    own_ed_fm_suspension_feedback(0,&ground_contact);
+    force_for_gear({0,1,0});
+    const auto ground_left=runtime.output.moment_n_m;
+    force_for_gear({0,0,1});
+    check(ground_left.x==runtime.output.moment_n_m.x && ground_left.y==runtime.output.moment_n_m.y,
+          "ground contact keeps its existing asymmetric handling");
+    ground_contact.struct_compression=0;
+    own_ed_fm_suspension_feedback(0,&ground_contact);
+    runtime.model.reset();
+    runtime.body=prior_body;
+    force_for_gear({0,0,0});
     brake_position=0;
     const auto output_for_flaps=[&](std::array<float,2> positions) {
         flap_positions=positions;
@@ -198,26 +372,95 @@ int main() {
           "one deployed native flap adds lift and drag");
     check(args[9]==1&&args[10]==0,"a stuck flap retains its own position in the exterior model");
     const auto left_flap_only=output_for_flaps({0,1});
+    check(left_flap_only.moment_n_m.x>clean_flaps.moment_n_m.x
+          &&right_flap_only.moment_n_m.x<clean_flaps.moment_n_m.x,
+          "the more extended flap lifts its own wing");
+    check(left_flap_only.moment_n_m.y>clean_flaps.moment_n_m.y
+          &&right_flap_only.moment_n_m.y<clean_flaps.moment_n_m.y,
+          "extra drag yaws toward the more extended flap");
     check(left_flap_only.lift_coefficient==right_flap_only.lift_coefficient
           &&left_flap_only.drag_coefficient==right_flap_only.drag_coefficient,
           "either deployed flap makes the same contribution to total lift and drag");
     const auto full_flaps=output_for_flaps({1,1});
+    check(full_flaps.moment_n_m.x==clean_flaps.moment_n_m.x
+          &&full_flaps.moment_n_m.y==clean_flaps.moment_n_m.y,"matched flaps do not add roll or yaw");
     check(full_flaps.lift_coefficient>right_flap_only.lift_coefficient
           &&full_flaps.drag_coefficient>right_flap_only.drag_coefficient,
           "a stuck flap reduces lift and drag compared with both flaps deployed");
     const auto partial_flaps=output_for_flaps({.25f,.75f});
-    check(partial_flaps.lift_coefficient==right_flap_only.lift_coefficient
-          &&partial_flaps.drag_coefficient==right_flap_only.drag_coefficient,
-          "actual partial flap travel reaches the force model");
+    check(std::abs(partial_flaps.lift_coefficient-right_flap_only.lift_coefficient)<1e-12
+          &&partial_flaps.drag_coefficient<right_flap_only.drag_coefficient
+          &&std::abs(partial_flaps.moment_n_m.x-.5*left_flap_only.moment_n_m.x)<1e-7,
+          "partial travel uses each side's lift and induced drag");
+    brake_position=.5f;
+    const auto mixed=output_for_flaps({.25f,.75f});
+    check(args[9]==.375f&&args[10]==.875f&&mixed.lift_coefficient==partial_flaps.lift_coefficient
+          &&mixed.drag_coefficient>partial_flaps.drag_coefficient,
+          "partial braking preserves the native flap difference and adds only brake drag");
+    runtime.output.controls={};
+    draw(args.data(),args.size());
+    const auto right_flaperon=args[11],left_flaperon=args[12];
+    const double half_brake_up=.5*19.6745/25.2293;
+    check(std::abs(right_flaperon-(half_brake_up-.0625))<1e-6
+          &&std::abs(left_flaperon-(half_brake_up-.1875))<1e-6,
+          "outboard flaperons use their own native flap beneath partial braking");
+    write_native_flaps=false;
+    draw(args.data(),10);
+    check(args[9]==.25f&&runtime.input.flap_extension.left==.75,
+          "missing brake fraction removes the visible offset from the available side");
+    draw(args.data(),args.size());
+    check(args[9]==.375f&&args[10]==.875f&&runtime.input.flap_extension.left==.75,
+          "a previously omitted side cannot feed its last brake offset into the flight model");
+    for(int frame=0;frame<3;++frame) {
+        draw(args.data(),args.size());
+        check(args[11]==right_flaperon && args[12]==left_flaperon
+              &&runtime.input.flap_extension.right==.25 && runtime.input.flap_extension.left==.75,
+              "a reused draw buffer cannot accumulate outboard droop or feed it into native flap travel");
+    }
+    write_native_flaps=true;
+    brake_position=0;
+    output_for_flaps({.25f,.75f});
     command(145,1);
     simulate(.01);
     check(last_command==145&&runtime.output.lift_coefficient==partial_flaps.lift_coefficient,
           "flap retraction input reaches the Hornet without preempting native flap travel");
     const auto invalid_flap=output_for_flaps({std::numeric_limits<float>::quiet_NaN(),2});
-    check(invalid_flap.lift_coefficient==right_flap_only.lift_coefficient,
-          "non-finite and out-of-range flap positions cannot corrupt lift");
+    check(args[9]==.25f && args[10]==1.f,"invalid samples hold the last pose and finite samples stay in bounds");
+    check(invalid_flap.lift_coefficient==output_for_flaps({.25f,1}).lift_coefficient,
+          "each wing uses the same bounded travel shown on the exterior");
+    flap_positions={.5f,0.f};
+    args[9]=.5f;
+    draw(args.data(),10);
+    check(runtime.input.flap_extension.right==.5 && runtime.input.flap_extension.left==1.,
+          "a short draw buffer preserves the missing side");
     check(output_for_flaps({0,0}).lift_coefficient==clean_flaps.lift_coefficient,
           "native retraction clears the extra lift");
+    output_for_flaps({1,0});
+    start();
+    check(runtime.input.flap_extension.left==0 && runtime.input.flap_extension.right==0,
+          "a new flight starts without a previous flight's split");
+    // Isolate the bridge's correction by keeping native thrust and spool fixed.
+    f23b_select_callback("ed_fm_get_param", reinterpret_cast<FARPROC>(&steady_engine_value));
+    f23b::flight_core::runtime_dry_thrust = {};
+    runtime.atmosphere = {.4, 300., 10668.};
+    runtime.body.velocity_body_m_s = {600., 0., 0.};
+    runtime.body.wind_body_m_s = {};
+    command(2006, -.55f); // Right engine at maximum dry power throughout.
+    const auto left_thrust = [&](float axis) {
+        command(2005, axis);
+        simulate(.01);
+        return runtime.output.engines[0].thrust_n;
+    };
+    const double dry = left_thrust(-.55f);
+    const double just_past_dry = left_thrust(-.550004f);
+    const double half = left_thrust(-.775f);
+    const double full = left_thrust(-1.f);
+    check(std::abs(just_past_dry - dry) < .1, "small detent crossing must not select full augmented gain");
+    check(std::abs(half - (dry + full) / 2.) < .01, "half augmented travel must select intermediate thrust");
+    check(std::abs(full - 20000.) < .01 && std::abs(dry - 10000.*f23b::DryThrustSettings{}.end_gain) < .01,
+          "maximum dry and full afterburner gains");
+    check(std::abs(runtime.output.engines[1].thrust_n - dry) < .01, "one throttle must not move the other engine");
+    check(std::abs(left_thrust(-.55f) - dry) < .01, "throttle returns to dry without hysteresis");
     SetEnvironmentVariableW(L"F23B_SAVED_GAMES",nullptr);
     std::filesystem::remove_all(profile);
     std::cout<<"NATIVE SPEEDBRAKE PASS: deployment, automatic retraction, input forwarding, invalid samples and reset\n";

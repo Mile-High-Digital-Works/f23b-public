@@ -67,7 +67,7 @@ The script runs the native test groups and writes the DLL to `build/native-radar
 ## Release packaging
 
 `tools/package_release.py` packages the aircraft module files of the released
-build. `config/releases/release-v1.6.json` pins every runtime file by
+build. `config/releases/release-v1.6.1.json` pins every runtime file by
 SHA-256 and lists the unused files that the release removes, with reasons.
 Every shipped script and configuration file must equal the committed source.
 For v1.5, `config/releases/menu-v1.5.json` selects the revised slate. Packaging
@@ -101,7 +101,7 @@ After committing the source and packaging the aircraft as above:
 ```powershell
 python -m venv .venv
 .venv/Scripts/python.exe -m pip install -r requirements-setup.txt
-.venv/Scripts/python.exe tools/build_setup.py --aircraft-zip "PATH/TO/F-23B-v1.6.zip"
+.venv/Scripts/python.exe tools/build_setup.py --aircraft-zip "PATH/TO/F-23B-v1.6.1.zip"
 ```
 
 The build uses [PyInstaller](https://pyinstaller.org/en/stable/usage.html) to bundle
@@ -123,7 +123,7 @@ Extract the ZIP into a clean profile fixture. Install the compiled EXE into a se
 clean fixture with an empty Config directory. Compare both with this command:
 
 ```powershell
-python tools/verify_installation.py --aircraft-zip "PATH/F-23B-v1.6.zip" --profile "PATH/TO/FIXTURE"
+python tools/verify_installation.py --aircraft-zip "PATH/F-23B-v1.6.1.zip" --profile "PATH/TO/FIXTURE"
 ```
 
 The check compares every file path and SHA-256, including documentation and liveries.
@@ -132,9 +132,10 @@ Repeat against the actual compiled EXE for fresh install, repair, removal, histo
 upgrades, matching manual adoption, modified manual refusal, and a mismatched DCS fixture.
 Packaging preserves the released aircraft bytes. A documentation-only package needs no new flight test.
 
-## v1.6 build
+## v1.6.1 candidate
 
-The DCS 2.9.32.30490 helper passed offline checks against a stock Hornet capture. The rebuilt helper, multiplayer and VR remain untested in DCS.
+The unchanged v1.6 helper targets DCS 2.9.32.30490. All eight checked libraries differ on DCS 2.9.33.31054.1.
+The new flight bridge and exterior have offline checks only. Multiplayer and VR remain unverified.
 The flight defaults retain the existing handling and dry-power curve.
 The [HARM definition record](docs/evidence/F23B_AGM88G_DEFINITION_2026-11-16.md) separates retained settings from pending flight validation.
 `F23B_DEVELOPMENT_HOOKS` defaults to OFF. Release builds do not read tuning files

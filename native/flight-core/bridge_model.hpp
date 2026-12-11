@@ -2,6 +2,7 @@
 // Project interface for the recorded-data core and the native-system bridge.
 // Units and axes follow the DCS SDK; no engine simulation is defined here.
 #pragma once
+#include "surface_motion.hpp"
 #include <array>
 #include <cstddef>
 namespace f23b::performance {
@@ -22,13 +23,14 @@ struct PilotInput {
     bool analog_pitch{true},analog_roll{true},analog_yaw{true};
     bool engine_left_running{},engine_right_running{};
     bool wheel_brake{};
-    double speedbrake{},gear_extension{},flap_extension{};
+    double speedbrake{},gear_extension{};
+    flight_core::FlapTravel flap_extension{};
+    double main_gear_left_minus_right{};
 };
 struct EngineOutput { double thrust_n{},fuel_flow_kg_s{};bool combustion{}; };
 struct ControlOutput {
     double pitch_command{},roll_command{},yaw_command{};
-    double left_elevon_rad{},right_elevon_rad{},left_aileron{},right_aileron{},left_rudder{},right_rudder{};
-    double leading_edge_flap{},angle_of_attack_limit_deg{},roll_rate_limit_rad_s{};
+    double angle_of_attack_limit_deg{},roll_rate_limit_rad_s{};
     bool g_limiter_active{},alpha_limiter_active{};
 };
 struct Output {
@@ -45,7 +47,7 @@ public:
     Output step(double,const Atmosphere&,const MassState&,const BodyState&,const PilotInput&) noexcept;
 private:
     Output output_{};
-    double last_pitch_command_{},last_roll_command_{},last_yaw_command_{},leading_edge_flap_position_{};
+    flight_core::SurfaceMotion surfaces_{};
     double airborne_yaw_time_s_{.5};
     bool low_speed_recovery_{};
 };

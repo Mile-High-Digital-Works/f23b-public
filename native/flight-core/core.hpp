@@ -90,7 +90,19 @@ struct State {
     bool recovery_active{};
     Damage damage{};
 };
-struct Input { double pitch{},roll{},pedal{},brake{},gear{},flap{}; };
+struct FlapTravel {
+    double left{},right{};
+    constexpr FlapTravel() = default;
+    // Earlier recordings and the offline card API carry one symmetric position.
+    constexpr FlapTravel(double both) : left(both),right(both) {}
+    constexpr FlapTravel(double port,double starboard) : left(port),right(starboard) {}
+    double mean() const { return .5*(left+right); }
+};
+struct Input {
+    double pitch{},roll{},pedal{},brake{},gear{};
+    FlapTravel flap{};
+    double main_gear_left_minus_right{};
+};
 struct Output { Vec3 force{},moment{},wanted_acceleration{}; double lift{},drag{},load_command{},dynamic_pressure{}; bool valid{}; };
 template<std::size_t N> inline bool valid_table(const Table<N>& table) {
     for(std::size_t i=0;i<N;++i) {
@@ -176,36 +188,57 @@ inline Output evaluate(const Parameters& p,const State& s,const Input& u) {
        ||!std::isfinite(s.alpha)||!std::isfinite(s.beta)||!std::isfinite(s.pitch)
        ||!std::isfinite(s.bank)||!std::isfinite(s.normal_g)
        ||!std::isfinite(u.pitch)||!std::isfinite(u.roll)||!std::isfinite(u.pedal)
-       ||!std::isfinite(u.brake)||!std::isfinite(u.gear)||!std::isfinite(u.flap)
+       ||!std::isfinite(u.brake)||!std::isfinite(u.gear)||!std::isfinite(u.main_gear_left_minus_right)
+       ||!std::isfinite(u.flap.left)||!std::isfinite(u.flap.right)
        ||!(s.mass>0)||!(s.sound>0)||s.density<0||!(p.area_m2>0)
        ||!(s.inertia.x>0)||!(s.inertia.y>0)||!(s.inertia.z>0)) return o;
     const Vec3 air=s.velocity_body-s.wind_body;
     const double speed=std::sqrt(dot(air,air)),pressure=.5*s.density*speed*speed;
     if(!(pressure>0)||speed<1e-6) { o.valid=true;return o; }
     const double mach=speed/s.sound;
-    const double cl=lift_coefficient(p,mach,s.alpha,u.flap);
-    const double cd=std::max(0.,sample(p.cd0,mach)*cd0_scale(p,mach,s.density)+sample(p.induced_k,mach)*cl*cl
-                             +high_alpha_drag_coefficient(p,mach,s.alpha)
-                             +p.dcd_brake*std::clamp(u.brake,0.,1.)
-                             +p.dcd_gear*std::clamp(u.gear,0.,1.)
-                             +p.dcd_flap*std::clamp(u.flap,0.,1.));
+    const double left_flap=std::clamp(u.flap.left,0.,1.),right_flap=std::clamp(u.flap.right,0.,1.);
+    const double left_cl=lift_coefficient(p,mach,s.alpha,left_flap);
+    const double induced=sample(p.induced_k,mach);
+    const double half_load=.5*pressure*p.area_m2;
+    const double left_wing=Damage::wing(s.damage.left),right_wing=Damage::wing(s.damage.right);
+    const double wing_authority=.5*(left_wing+right_wing),fin_authority=s.damage.fin();
+    // Keep the recorded v1.6 operation order for matched flaps.
+    const auto total_cd=[&](double cl,double flap) {
+        return sample(p.cd0,mach)*cd0_scale(p,mach,s.density)+induced*cl*cl
+            +high_alpha_drag_coefficient(p,mach,s.alpha)+p.dcd_brake*std::clamp(u.brake,0.,1.)
+            +p.dcd_gear*std::clamp(u.gear,0.,1.)+p.dcd_flap*flap;
+    };
     const Vec3 along=air*(1/speed);
     Vec3 up={0,1,0}; up=up-along*dot(up,along);
     const double up_length=std::sqrt(dot(up,up));
     if(up_length<1e-9) return o;
     up=up*(1/up_length);
     const Vec3 side=cross(along,up);
-    o.lift=pressure*p.area_m2*cl; o.drag=pressure*p.area_m2*cd;
-    double wing_authority=1.,fin_authority=1.,damage_roll_moment=0.;
-    if(s.damage.changed()) {
-        const double left=Damage::wing(s.damage.left),right=Damage::wing(s.damage.right);
-        wing_authority=.5*(left+right);fin_authority=s.damage.fin();
-        // PROJECT CHOICES: effective lift arm 4 m (13.123 ft), damage Cd .12.
-        // X forward, Y up, Z right: left lift loss gives negative X moment.
-        damage_roll_moment=.5*o.lift*(left-right)*4.;
-        o.lift*=wing_authority;
+    Vec3 wing_moment{};
+    if(left_flap!=right_flap || wing_authority<1.) {
+        const double right_cl=lift_coefficient(p,mach,s.alpha,right_flap);
+        const double clean_cl=lift_coefficient(p,mach,s.alpha,0.);
+        const auto flap_drag=[&](double cl,double position) {
+            return induced*(cl*cl-clean_cl*clean_cl)+p.dcd_flap*position;
+        };
+        const double left_extra_cd=flap_drag(left_cl,left_flap),right_extra_cd=flap_drag(right_cl,right_flap);
+        o.lift=half_load*(left_cl*left_wing+right_cl*right_wing);
+        const double flap_lift_difference=half_load*((left_cl-clean_cl)*left_wing-(right_cl-clean_cl)*right_wing);
+        const double flap_drag_difference=half_load*(left_extra_cd*left_wing-right_extra_cd*right_wing);
+        // Mean distance of the two flap planform centroids from the model centreline.
+        // X forward, Y up, Z right. Apply only the flap increment at this arm.
+        constexpr double flap_arm_m=3.27089;
+        wing_moment=cross({0,0,-flap_arm_m},up*flap_lift_difference-along*flap_drag_difference);
+        // Retain the established bare-wing damage arm and drag penalty.
+        wing_moment.x+=half_load*clean_cl*(left_wing-right_wing)*4.;
+        o.drag=pressure*p.area_m2*total_cd(clean_cl,0.)
+              +half_load*(left_wing*left_extra_cd+right_wing*right_extra_cd);
         o.drag+=pressure*p.area_m2*.12*(1-wing_authority);
+    } else {
+        o.lift=pressure*p.area_m2*left_cl;
+        o.drag=pressure*p.area_m2*std::max(0.,total_cd(left_cl,left_flap));
     }
+    o.drag=std::max(0.,o.drag);
     o.force=along*(-o.drag)+up*o.lift+side*(pressure*p.area_m2*p.cy_beta*s.beta);
     const double stick=std::clamp(u.pitch,-1.,1.);
     double command=stick>=0 ? 1+stick*(p.n_max-1) : 1+stick*(1-p.n_min);
@@ -296,7 +329,15 @@ inline Output evaluate(const Parameters& p,const State& s,const Input& u) {
        bounded(pitch_acceleration,pitch_power)};
     const Vec3 momentum={s.inertia.x*s.angular_rate.x,s.inertia.y*s.angular_rate.y,s.inertia.z*s.angular_rate.z};
     o.moment=Vec3{s.inertia.x*o.wanted_acceleration.x,s.inertia.y*o.wanted_acceleration.y,s.inertia.z*o.wanted_acceleration.z}+cross(s.angular_rate,momentum);
-    if(s.damage.changed())o.moment.x+=damage_roll_moment;
+    o.moment=o.moment+wing_moment;
+    if(!s.weight_on_wheels && u.main_gear_left_minus_right!=0.) {
+        // The existing gear drag allocates one third to each post. The deployed
+        // main axle centres in phase-d2-ground-mechanics.json are 4.435857 m apart.
+        constexpr double half_main_track_m=2.2179285;
+        const double differential_drag=pressure*p.area_m2*p.dcd_gear/3.*
+            std::clamp(u.main_gear_left_minus_right,-1.,1.);
+        o.moment=o.moment+cross({0,0,-half_main_track_m},along*(-differential_drag));
+    }
     o.force={bounded(o.force.x,p.force_bound_n),bounded(o.force.y,p.force_bound_n),bounded(o.force.z,p.force_bound_n)};
     o.moment={bounded(o.moment.x,p.moment_bound_nm),bounded(o.moment.y,p.moment_bound_nm),bounded(o.moment.z,p.moment_bound_nm)};
     o.load_command=command;o.dynamic_pressure=pressure;

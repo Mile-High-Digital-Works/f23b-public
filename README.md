@@ -1,21 +1,22 @@
 # F-23B Black Widow II
 
 A fictional stealth fighter for DCS World, with the native Hornet cockpit, radar, datalink and SA page.
-v1.5 adds a new flight core, HARM capability, revised internal bays and improved missile support.
-v1.5.1 updates the weapon and radar connection for DCS 2.9.31.29434.
+The v1.6 release adds Retribution support, a kneeboard card and revised gear, flap and speedbrake drag.
+
+The v1.6.1 candidate updates handling and exterior animation. The helper stays off on DCS 2.9.33.31054.1.
 
 ![F-23B in DCS World](docs/images/f23b-exterior.jpg)
 
-## Download v1.5.1
+## Download v1.6
 
 Requires Windows and an installed, activated **DCS: F/A-18C Hornet**.
-The weapon and radar connection supports **DCS 2.9.31.29434**.
+The weapon and radar connection supports **DCS 2.9.32.30490**.
 **Multiplayer is untested. VR is untested.**
 
 | Method | Download |
 | --- | --- |
-| Copy and paste | [F-23B-v1.5.1.zip](https://github.com/Mile-High-Digital-Works/f23b-public/releases/download/v1.5.1/F-23B-v1.5.1.zip) |
-| Installer | [F-23B-v1.5.1-Setup.exe](https://github.com/Mile-High-Digital-Works/f23b-public/releases/download/v1.5.1/F-23B-v1.5.1-Setup.exe) |
+| Copy and paste | [F-23B-v1.6.zip](https://github.com/Mile-High-Digital-Works/f23b-public/releases/download/v1.6/F-23B-v1.6.zip) |
+| Installer | [F-23B-v1.6-Setup.exe](https://github.com/Mile-High-Digital-Works/f23b-public/releases/download/v1.6/F-23B-v1.6-Setup.exe) |
 
 Both options install identical aircraft, weapons, ten liveries and documentation.
 No separate Python installation is needed. Current installations change no DCS game files.

@@ -15,9 +15,12 @@ struct RuntimeState {
     perf::MassState mass;
     perf::BodyState body;
     perf::PilotInput input;
+    f23b::flight_core::FlapTravel leading_edge;
+    f23b::flight_core::FlapTravel last_drawn_flaps;
     perf::Output output;
     perf::Vec3 world_position{},world_velocity{};
     std::array<double,3> suspension_compression{};
+    std::array<std::array<bool,2>,3> held_axis_keys{};
     double internal_fuel_kg{},keyboard_throttle_rate{};
 };
 RuntimeState runtime;
@@ -34,13 +37,10 @@ void reset_adapter(bool ground) {
 }
 template<class Write> void write_control_arguments(std::size_t count,Write write) {
     const auto& c=runtime.output.controls;
-    // Project surface travel: full command is 0.4 rad in bridge_model.cpp.
-    // Channels are the existing exterior model's animation arguments.
-    const std::array<double,8> values={c.left_aileron,c.right_aileron,
-        c.left_elevon_rad/.4,c.right_elevon_rad/.4,c.left_rudder,c.right_rudder,
-        c.leading_edge_flap,c.leading_edge_flap};
-    for(std::size_t i=0;i<values.size();++i)
-        if(11+i<count)write(11+i,static_cast<float>(std::clamp(finite_or(values[i]),-1.,1.)));
+    f23b::flight_core::write_surface_arguments({c.pitch_command,c.roll_command,c.yaw_command},
+        runtime.input.flap_extension,runtime.input.speedbrake,[&](std::size_t index,double value) {
+            if(index<count)write(index,static_cast<float>(value));
+        });
 }
 }
 void own_ed_fm_set_atmosphere(double altitude,double,double sound,double density,double,double,double,double) {
@@ -76,6 +76,7 @@ void own_ed_fm_set_command(int command,float value) {
     bool* analog[]={&i.analog_pitch,&i.analog_roll,&i.analog_yaw};
     if(command>=2001&&command<=2003) {
         const int a=command-2001;
+        runtime.held_axis_keys[a]={};
         *axes[a]=std::clamp(double(value)*(a==2?-1:1),-1.,1.);*analog[a]=true;return;
     }
     if(command>=2004&&command<=2006) {
@@ -86,8 +87,14 @@ void own_ed_fm_set_command(int command,float value) {
     }
     // Twelve standard keyboard start/stop commands: two directions per axis.
     if(command>=193&&command<=204) {
-        const int slot=command-193,axis=slot/4;
-        *axes[axis]=slot%2?0.:(slot%4==0?-1.:1.)*(axis==2?-1.:1.);
+        const int slot=command-193,axis=slot/4,direction=(slot%4)/2;
+        const bool pressed=slot%2==0;
+        auto& held=runtime.held_axis_keys[axis];
+        if(held[direction]==pressed)return;
+        held[direction]=pressed;
+        // The last press wins. On release, restore the opposite key if held.
+        const int active=pressed?direction:1-direction;
+        *axes[axis]=held[active]?(active==0?-1.:1.)*(axis==2?-1.:1.):0.;
         *analog[axis]=false;return;
     }
     if(command==1032||command==1033||command==1034) {
@@ -103,8 +110,9 @@ void own_ed_fm_simulate(double dt) {
     runtime.body.weight_on_wheels=std::any_of(runtime.suspension_compression.begin(),runtime.suspension_compression.end(),[](double c){return c>0;});
     for(int k=0;k<steps;++k) {
         if(runtime.keyboard_throttle_rate!=0) {
-            const double t=std::clamp(.5*(runtime.input.throttle_left+runtime.input.throttle_right)+.2*h*runtime.keyboard_throttle_rate,0.,1.);
-            runtime.input.throttle_left=runtime.input.throttle_right=t;
+            const double delta=.2*h*runtime.keyboard_throttle_rate;
+            runtime.input.throttle_left=std::clamp(runtime.input.throttle_left+delta,0.,1.);
+            runtime.input.throttle_right=std::clamp(runtime.input.throttle_right+delta,0.,1.);
         }
         runtime.output=runtime.model.step(h,runtime.atmosphere,runtime.mass,runtime.body,runtime.input);
     }

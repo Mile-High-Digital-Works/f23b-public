@@ -1,16 +1,17 @@
 # Install or remove F-23B
 
 Requires Windows and an installed, activated **DCS: F/A-18C Hornet**.
-The v1.6 weapon and radar connection targets **DCS 2.9.32.30490**.
+The v1.6.1 candidate uses the v1.6 helper for **DCS 2.9.32.30490**.
+The connection stays off on **DCS 2.9.33.31054.1**.
 Both options install the same aircraft, weapons, ten liveries, the F-23B kneeboard card and documentation.
 **Multiplayer is untested. VR is untested.**
 
-The latest published downloads are v1.5.1. For a supplied candidate build, use its ZIP or setup executable with the same steps below.
+For this candidate, use the supplied ZIP or Setup. The links below are for the published v1.6 release.
 
 | Method | Download |
 | --- | --- |
-| Copy and paste | [F-23B-v1.5.1.zip](https://github.com/Mile-High-Digital-Works/f23b-public/releases/download/v1.5.1/F-23B-v1.5.1.zip) |
-| Installer | [F-23B-v1.5.1-Setup.exe](https://github.com/Mile-High-Digital-Works/f23b-public/releases/download/v1.5.1/F-23B-v1.5.1-Setup.exe), which does the same thing for you |
+| Copy and paste | [F-23B-v1.6.zip](https://github.com/Mile-High-Digital-Works/f23b-public/releases/download/v1.6/F-23B-v1.6.zip) |
+| Installer | [F-23B-v1.6-Setup.exe](https://github.com/Mile-High-Digital-Works/f23b-public/releases/download/v1.6/F-23B-v1.6-Setup.exe), which does the same thing for you |
 
 ## One-time step for September 17 or 18 users
 
@@ -27,7 +28,7 @@ Alternatively, use this release's setup to remove verified old changes automatic
 
 ## Copy and paste
 
-Extract the ZIP first. Its root contains `Mods`, `Liveries`, and `F-23B-docs`.
+Extract the ZIP first. Its root contains `Mods`, `Liveries`, `Kneeboard` and `F-23B-docs`.
 Use the Saved Games profile DCS actually uses, such as `Saved Games\DCS` or `Saved Games\DCS.openbeta`.
 Do not copy the outer ZIP folder. This profile-relative layout also works with OvGME and Open Mod Manager.
 Set the mod manager's target to that Saved Games profile, and disable an older package before enabling this one.

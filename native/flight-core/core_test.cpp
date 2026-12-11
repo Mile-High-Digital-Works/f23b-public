@@ -24,6 +24,54 @@ Parameters fixture() {
 }
 State state() { State s;s.velocity_body={200,-20,8};s.density=1.2;s.sound=340;s.mass=19327;
     s.inertia={31087,240989,168771};s.alpha=.1;s.beta=.04;s.pitch=.1;s.bank=.1;s.normal_g=1;return s; }
+
+void check_approach_flaps(const Parameters& p) {
+    constexpr double alpha=8.*3.141592653589793/180.;
+    for(double knots : {120.,150.,180.}) {
+        auto s=state();
+        const double speed=knots/knots_per_m_s;
+        s.density=sea_level_density; s.alpha=s.pitch=alpha; s.beta=s.bank=0;
+        s.velocity_body={speed*std::cos(alpha),-speed*std::sin(alpha),0};
+        const auto run=[&](double left,double right) {
+            return evaluate(p,s,Input{0,0,0,0,1,{left,right}});
+        };
+        const auto clean=run(0,0), full=run(1,1);
+        const double scale=.5*s.density*speed*speed*p.area_m2, mach=speed/s.sound;
+        double previous_roll=0;
+        for(int step=0;step<=20;++step) {
+            const double f=step/20.;
+            const auto left=run(f,0),right=run(0,f),matched=run(f,f);
+            const double cl=lift_coefficient(p,mach,alpha,f);
+            const double cd=sample(p.cd0,mach)*cd0_scale(p,mach,s.density)+sample(p.induced_k,mach)*cl*cl
+                +high_alpha_drag_coefficient(p,mach,alpha)+p.dcd_gear+p.dcd_flap*f;
+            require(near(matched.lift,scale*cl) && near(matched.drag,scale*cd),
+                    "symmetric approach keeps the v1.6 lift and drag curves");
+            require(near(matched.moment.x,clean.moment.x) && near(matched.moment.y,clean.moment.y),
+                    "symmetric travel adds no roll or yaw");
+            require(near(left.force.x,right.force.x) && near(left.force.y,right.force.y)
+                    && near(left.moment.x,-right.moment.x) && near(left.moment.y,-right.moment.y),
+                    "mirrored deployment reverses both moments");
+            require(step==0 || (left.moment.x>previous_roll && left.moment.y>0),
+                    "a moving flap builds a progressive rolling and yawing moment");
+            previous_roll=left.moment.x;
+        }
+        const auto split=run(1,0);
+        // Independent check: resolve the extra force of one side about its measured arm.
+        require(near(split.moment.x-clean.moment.x,3.27089*.5*(full.force.y-clean.force.y))
+             && near(split.moment.y-clean.moment.y,-3.27089*.5*(full.force.x-clean.force.x)),
+                "differential moments agree with the measured spanwise lever");
+        if(knots==150.) std::cout<<"150 KIAS, 8 deg, gear down, left flap only: added lift N="
+            <<split.lift-clean.lift<<" drag N="<<split.drag-clean.drag<<" roll Nm="
+            <<split.moment.x-clean.moment.x<<" yaw Nm="<<split.moment.y-clean.moment.y<<'\n';
+        s.density*=.5;
+        require(near(run(1,0).moment.x,.5*split.moment.x),"flap roll follows dynamic pressure");
+        s.damage.left={0,0,0};
+        const auto missing=run(0,0),missing_with_flap=run(1,0);
+        require(near(missing.lift,missing_with_flap.lift) && near(missing.drag,missing_with_flap.drag)
+                && near(missing.moment.x,missing_with_flap.moment.x) && near(missing.moment.y,missing_with_flap.moment.y),
+                "a missing wing cannot generate force from its flap");
+    }
+}
 int main() {
     auto p=fixture();auto s=state();Input u{.2,.4,.6,0,0,0};
     auto separated=p;separated.high_alpha_drag=1.5;
@@ -76,6 +124,7 @@ int main() {
     // this model. They test the final fit at each populated baseline Mach band.
     auto fitted=fitted_parameters();
     require(valid_parameters(fitted),"final candidate parameters valid");
+    check_approach_flaps(fitted);
     if(fitted.alpha_guard_gain>0) {
         for(double speed:{35.,60.,100.}) for(double alpha:{.90,1.05}) {
             auto high=state();high.alpha=alpha;high.pitch=.2;high.bank=0;high.beta=0;

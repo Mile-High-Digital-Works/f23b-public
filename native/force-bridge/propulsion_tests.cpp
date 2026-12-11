@@ -20,12 +20,12 @@ int main() {
         near(bridge::extra_fuel_flow(2,10000,bad,false,dry),0);
     }
     for(double mach:{0.,1.,1.3,1.6,2.,2.5})for(double rpm:{0.,.212,.5,.9,1.1}) {
-        near(bridge::development_engine_gain(rpm,mach,false,DryThrustSettings{false}),bridge::native_engine_gain(rpm));
-        near(bridge::development_engine_gain(rpm,mach,true,dry),bridge::native_engine_gain(rpm));
-        if(mach<=1.3)near(bridge::development_engine_gain(rpm,mach,false,dry),bridge::native_engine_gain(rpm));
+        near(bridge::development_engine_gain(rpm,mach,.9,DryThrustSettings{false}),bridge::native_engine_gain(rpm));
+        near(bridge::development_engine_gain(rpm,mach,1.,dry),bridge::native_engine_gain(rpm));
+        if(mach<=1.3)near(bridge::development_engine_gain(rpm,mach,.775,dry),bridge::native_engine_gain(rpm));
     }
-    near(bridge::development_engine_gain(.9,2.,false,dry),dry.end_gain);
-    near(bridge::development_engine_gain(.212,2.,false,dry),1.);
+    near(bridge::development_engine_gain(.9,2.,.775,dry),dry.end_gain);
+    near(bridge::development_engine_gain(.212,2.,.775,dry),1.);
     performance::MassState mass;
     mass.center_of_mass_m = {-.65, -.03348, 0};
     performance::Output o;
@@ -92,35 +92,36 @@ int main() {
     bridge::add_native_engine(o,mass,0,-10000,.1,.9);
     near(o.force_n.x,0);
 
-    // The default dry curve changes only supersonic dry power.
+    // The accepted endpoints bound the correction through the augmented range.
     const DryThrustSettings defaults;
-    near(bridge::development_engine_gain(.9,2.,false,defaults),defaults.end_gain);
-    near(bridge::development_engine_gain(.9,2.,true,defaults),2.);
-    near(bridge::development_engine_gain(.9,1.2221,false,defaults),2.);
+    near(bridge::development_engine_gain(.9,2.,.775,defaults),defaults.end_gain);
+    near(bridge::development_engine_gain(.9,2.,1.,defaults),2.);
+    near(bridge::development_engine_gain(.9,1.2221,.775,defaults),2.);
+    near(bridge::development_engine_gain(.9,2.,std::numeric_limits<double>::infinity(),defaults),defaults.end_gain);
 
     // Requested idle checks use the real force/moment/fuel output path.
     for(double mach:{0.,.9,1.2,1.25,1.3,1.6,2.,2.47})
         for(double throttle:{0.,.2,.5,.774,.775,.9,1.})
             for(double rpm:{.212,.5,.93,1.05}) {
-                performance::Output before,after;
-                const bool augmented=throttle>.775001;
-                bridge::add_native_engine(before,mass,0,10000,.1,rpm,mach,augmented,defaults);
-                bridge::add_native_engine(after,mass,0,10000,.1,rpm,mach,augmented,defaults,throttle);
+                performance::Output after;
+                bridge::add_native_engine(after,mass,0,10000,.1,rpm,mach,defaults,throttle);
                 if(mach<=1.2||throttle>=.775) {
-                    if(after.force_n.x!=before.force_n.x||after.moment_n_m.y!=before.moment_n_m.y
-                        ||after.moment_n_m.z!=before.moment_n_m.z)std::abort();
+                    const double thrust=10000.*bridge::development_engine_gain(rpm,mach,throttle,defaults);
+                    near(after.force_n.x,thrust);
+                    near(after.moment_n_m.y,-1.311020017*thrust);
+                    near(after.moment_n_m.z,(mass.center_of_mass_m.y+.320670754)*thrust);
                 }
-                near(after.fuel_flow_kg_s,before.fuel_flow_kg_s);
+                near(after.fuel_flow_kg_s,.1);
                 near(bridge::supersonic_idle_factor(mach,throttle,DryThrustSettings{false}),1.);
             }
     performance::Output idle,military;
-    bridge::add_native_engine(military,mass,0,10000,.1,.93,1.6,false,defaults,.775);
-    bridge::add_native_engine(idle,mass,0,10000,.1,.93,1.6,false,defaults,0.);
+    bridge::add_native_engine(military,mass,0,10000,.1,.93,1.6,defaults,.775);
+    bridge::add_native_engine(idle,mass,0,10000,.1,.93,1.6,defaults,0.);
     near(idle.force_n.x,bridge::supersonic_idle_fraction*military.force_n.x);
     double previous_thrust=-1.;
     for(int i=0;i<=1000;++i) {
         performance::Output sample;
-        bridge::add_native_engine(sample,mass,0,10000,.1,.93,1.6,false,defaults,.775*i/1000.);
+        bridge::add_native_engine(sample,mass,0,10000,.1,.93,1.6,defaults,i/1000.);
         if(sample.force_n.x<=previous_thrust)std::abort();
         previous_thrust=sample.force_n.x;
     }

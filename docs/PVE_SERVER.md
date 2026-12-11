@@ -1,4 +1,4 @@
-# F-23B v1.6 mod-friendly PvE host setup
+# F-23B v1.6.1 mod-friendly PvE host setup
 
 Core-only registration was verified offline. Server startup, client joins and remote animations await a live check.
 

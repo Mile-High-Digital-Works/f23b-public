@@ -1,12 +1,14 @@
-# F-23B v1.5.1
+# F-23B v1.6
 
-[Download v1.5.1](https://github.com/Mile-High-Digital-Works/f23b-public/releases/tag/v1.5.1).
+The v1.6.1 candidate has offline checks only. Both builds use the same helper, which stays off on DCS 2.9.33.31054.1.
 
-Choose **F-23B-v1.5.1.zip** for manual installation or **F-23B-v1.5.1-Setup.exe** for automatic installation.
+[Download v1.6](https://github.com/Mile-High-Digital-Works/f23b-public/releases/tag/v1.6).
+
+Choose **F-23B-v1.6.zip** for manual installation or **F-23B-v1.6-Setup.exe** for automatic installation.
 Both install identical aircraft, weapons, ten liveries and documentation.
 
 Requires Windows and an installed, activated **DCS: F/A-18C Hornet**.
-The weapon and radar connection supports **DCS 2.9.31.29434**.
+The weapon and radar connection supports **DCS 2.9.32.30490**.
 **Multiplayer is untested. VR is untested.**
 
 [Install and remove](../INSTALL.md) · [Pilot guide](PILOT_GUIDE.md) ·

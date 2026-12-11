@@ -18,7 +18,7 @@ import zipfile
 import native_patch
 
 MODULES = ('F-23B', 'F-23B-Player')
-RELEASE_VERSION = 'v1.6'
+RELEASE_VERSION = 'v1.6.1'
 STATE = '.f23b-install'  # Earlier releases kept their receipt in the DCS profile.
 DOCS = 'F-23B-docs'
 MANIFEST = DOCS + '/release.json'
@@ -30,7 +30,7 @@ CONNECTION_OFF = ('The F-23B weapon and radar connection is OFF for this DCS bui
                   'Radar missile launches, including stock AIM-120C, are blocked. '
                   'MALICE, Block II, project HARM operation, radar upgrades and the 640 NM SA scale are unavailable. '
                   'Flight, the native Hornet cockpit and radar, bays, lights and liveries remain available. '
-                  'Get a compatible release at https://github.com/Mile-High-Digital-Works/f23b-public/releases/latest.')
+                  'Check the supported DCS version at https://github.com/Mile-High-Digital-Works/f23b-public/releases/latest.')
 LEGACY_RELEASE = '35a471ede1df312a8af8ca10283a7cd7cf7ba95f'
 # The September 18 release added HOOK to the Hornet cockpit script. Setup removes it.
 HOOK_RELEASE = '804920ad2fc51de498fed81daab072c1351aa6a7'
@@ -258,6 +258,8 @@ def verify_installation(dcs, profile, archive):
         report.append('Helper compatibility: binaries differ' if mismatches else
                       'Helper compatibility: binaries match')
         report.extend('  ' + name for name in mismatches)
+        if mismatches:
+            report.append('The helper is off for this DCS build. Reinstalling the same version will not restore the connection.')
     return '\n'.join(report)
 
 
@@ -489,7 +491,7 @@ def gui(archive):
     frame = ttk.Frame(root, padding=24)
     frame.grid()
     ttk.Label(frame, text='F-23B Black Widow II', font=('Segoe UI', 18, 'bold')).grid(row=0, column=0, columnspan=2, sticky='w')
-    ttk.Label(frame, text=f'{RELEASE_VERSION} | Aircraft, weapons and ten liveries', padding=(0, 6, 0, 14)).grid(row=1, column=0, columnspan=2, sticky='w')
+    ttk.Label(frame, text=f'{RELEASE_VERSION} candidate | Aircraft, weapons and ten liveries', padding=(0, 6, 0, 14)).grid(row=1, column=0, columnspan=2, sticky='w')
     entries = []
     for row, (label, value) in enumerate(zip(('DCS game folder', 'Saved Games DCS profile'), defaults())):
         ttk.Label(frame, text=label).grid(row=2 + row * 2, column=0, sticky='w')
@@ -503,7 +505,7 @@ def gui(archive):
                 field.insert(0, folder)
         ttk.Button(frame, text='Browse…', command=browse).grid(row=3 + row * 2, column=1, padx=(10, 0), pady=(4, 12))
         entries.append(entry)
-    ttk.Label(frame, wraplength=550, text='Requires an installed, activated F/A-18C Hornet. Close DCS before installing, repairing or removing. Target connection: DCS 2.9.32.30490. Other DCS builds install with the version-dependent connection disabled.\n\n' + f'Installs the same files as F-23B-{RELEASE_VERSION}.zip. Administrator permission is requested only to remove game-file changes from earlier releases.').grid(row=6, column=0, columnspan=2, sticky='w', pady=(0, 18))
+    ttk.Label(frame, wraplength=550, text='Requires an installed, activated F/A-18C Hornet. Close DCS before installing, repairing or removing. This candidate requires DCS 2.9.32.30490 for the helper. The connection stays off on 2.9.33.31054.1.\n\n' + f'Installs the same files as F-23B-{RELEASE_VERSION}.zip. Administrator permission is requested only to remove game-file changes from earlier releases.').grid(row=6, column=0, columnspan=2, sticky='w', pady=(0, 18))
     status = tk.StringVar(value='Ready. No separate Python installation is needed.')
     ttk.Label(frame, textvariable=status, wraplength=550).grid(row=8, column=0, columnspan=2, sticky='w', pady=(16, 0))
     results = queue.Queue()

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Stateless recorded-state probe and six-axis offline card integrator.
 #include "core.hpp"
+#include "surface_motion.hpp"
 #include "fitted_parameters.hpp"
 #include "tuning.hpp"
 #include "../force-bridge/propulsion.hpp"
@@ -11,7 +12,7 @@ using namespace f23b::flight_core;
 #define API extern "C" __attribute__((visibility("default")))
 #endif
 API double default_engine_gain(double rpm,double mach,bool augmented) {
-    return f23b::bridge::development_engine_gain(rpm,mach,augmented,{});
+    return f23b::bridge::development_engine_gain(rpm,mach,augmented ? 1.0 : f23b::bridge::maximum_dry_throttle,{});
 }
 struct Quaternion {
     double w,x,y,z;
@@ -41,11 +42,12 @@ API void fit_controls(const double* v) {
 // Input: body V[3], wind[3], omega[3], I[3],rho,sound,mass,alpha,beta,
 // pitch,bank,normal_g,pilot[6],thrust,air-path-sin,cg_y,cg_z,thrust_R-minus-L.
 // Output: force[3], moment[3], angular_accel[3], path_accel, normal_g,valid.
-API void recorded_states(const double* a,int count,double* out) {
-    for(int j=0;j<count;++j,a+=31,out+=12) {
+void recorded_states_impl(const double* a,int count,int stride,double* out) {
+    for(int j=0;j<count;++j,a+=stride,out+=12) {
         State s{{a[0],a[1],a[2]},{a[3],a[4],a[5]},
           {a[6],a[7],a[8]},{a[9],a[10],a[11]},a[12],a[13],a[14],a[15],a[16],a[17],a[18],a[19]};
         Input u{a[20],a[21],a[22],a[23],a[24],a[25]};
+        if(stride==33)u.flap={a[31],a[32]};
         s.damage=probe_damage;
         auto o=evaluate(parameters,s,u);
         // Retained straight native-engine axes, from project propulsion.hpp.
@@ -59,11 +61,19 @@ API void recorded_states(const double* a,int count,double* out) {
         out[10]=o.force.y/(s.mass*gravity);out[11]=o.valid?1:0;
     }
 }
+API void recorded_states(const double* a,int count,double* out) {
+    recorded_states_impl(a,count,31,out);
+}
+// Same recording schema plus independent left/right travel as the last columns.
+API void recorded_states_flaps(const double* a,int count,double* out) {
+    recorded_states_impl(a,count,33,out);
+}
 // y: quaternion[4], world V[3], body omega[3], altitude.
 // env: rho,sound,mass,T,I[3],world wind[3],cg_y,cg_z,thrust_R-minus-L.
 // output: IAS,TAS,M,alt_ft,alpha,beta,g,p,r,q,valid,pitch,bank,heading,
 // world V[3],ncmd,pressure,F[3],gx,gz,path_accel,angular_accel[3].
-void card_step_impl(double* y,const double* e,const double* u,double dt,double* out,bool* recovery) {
+void card_step_impl(double* y,const double* e,const double* u,FlapTravel flaps,double dt,double* out,bool* recovery,
+                    SurfaceMotion* surfaces=nullptr) {
     const int count=dt>0?std::max(1,static_cast<int>(std::ceil(dt/.006))):0;
     for(int j=0;j<=count;++j) {
         Quaternion rotation{y[0],y[1],y[2],y[3]};
@@ -76,14 +86,16 @@ void card_step_impl(double* y,const double* e,const double* u,double dt,double* 
         auto fwd=rotation.turn({1,0,0}),up=rotation.turn({0,1,0}),right=rotation.turn({0,0,1});
         s.pitch=std::asin(std::clamp(fwd.y,-1.,1.));s.bank=std::atan2(-right.y,up.y);
         if(recovery){*recovery=recovery_switch(*recovery,parameters,s);s.recovery_active=*recovery;}
-        Input input{u[0],u[1],u[2],u[3],u[4],u[5]};s.normal_g=1;s.damage=probe_damage;
+        Input input{u[0],u[1],u[2],u[3],u[4],flaps};s.normal_g=1;s.damage=probe_damage;
         auto o=evaluate(parameters,s,input);s.normal_g=o.force.y/(s.mass*gravity);o=evaluate(parameters,s,input);
         Vec3 thrust_moment{0,1.311020017*e[12]-e[11]*e[3],(e[10]+.320670754)*e[3]};
         auto torque=o.moment+thrust_moment-cross(omega,{s.inertia.x*omega.x,s.inertia.y*omega.y,s.inertia.z*omega.z});
         Vec3 rate_dot{torque.x/s.inertia.x,torque.y/s.inertia.y,torque.z/s.inertia.z};
         Vec3 acceleration=rotation.turn(o.force+Vec3{e[3],0,0})*(1/s.mass)+Vec3{0,-gravity,0};
         if(j<count) {
-            const double h=dt/count;auto d=rotation*Quaternion{0,omega.x,omega.y,omega.z};
+            const double h=dt/count;
+            if(surfaces)surfaces->advance(parameters,s,input,o,v,h);
+            auto d=rotation*Quaternion{0,omega.x,omega.y,omega.z};
             y[0]+=.5*h*d.w;y[1]+=.5*h*d.x;y[2]+=.5*h*d.y;y[3]+=.5*h*d.z;
             double n=std::sqrt(y[0]*y[0]+y[1]*y[1]+y[2]*y[2]+y[3]*y[3]);
             for(int k=0;k<4;++k)y[k]/=n;
@@ -102,9 +114,23 @@ void card_step_impl(double* y,const double* e,const double* u,double dt,double* 
     }
 }
 API void card_step(double* y,const double* e,const double* u,double dt,double* out) {
-    card_step_impl(y,e,u,dt,out,nullptr);
+    card_step_impl(y,e,u,u[5],dt,out,nullptr);
 }
 API void card_step_development(double* y,const double* e,const double* u,double dt,double* out,bool* recovery) {
     if(dt==0)*recovery=false;
-    card_step_impl(y,e,u,dt,out,recovery);
+    card_step_impl(y,e,u,u[5],dt,out,recovery);
+}
+API void card_step_flaps(double* y,const double* e,const double* u,double dt,double* out,bool* recovery) {
+    if(dt==0)*recovery=false;
+    card_step_impl(y,e,u,{u[5],u[6]},dt,out,recovery);
+}
+// Optional preview on the existing six-axis replay. Caller retains positions
+// between steps. The draw numbers go through the same mixer as the runtime SDK.
+API void card_step_surfaces(double* y,const double* e,const double* u,double dt,double* out,bool* recovery,
+                            double* positions,double* arguments) {
+    if(dt==0)*recovery=false;
+    SurfaceMotion motion{positions[0],positions[1],positions[2]};
+    card_step_impl(y,e,u,{u[5],u[6]},dt,out,recovery,&motion);
+    positions[0]=motion.pitch;positions[1]=motion.roll;positions[2]=motion.yaw;
+    write_surface_arguments(motion,{u[5],u[6]},u[3],[&](int index,double value){arguments[index]=value;});
 }

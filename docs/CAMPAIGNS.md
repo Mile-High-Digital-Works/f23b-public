@@ -1,4 +1,4 @@
-F-23B v1.6 Campaign Setup
+F-23B v1.6.1 Campaign Setup
 ========================
 
 Retribution
