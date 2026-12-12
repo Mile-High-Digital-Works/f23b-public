@@ -211,6 +211,56 @@ int main() {
     CHECK(nativeCalls == 1 && stockLive == before);
     CHECK(!sibling(stockLive.data(), ids[0], march.data(), wb+engineVtable, access));
 
+    // Both accepted MALICE schemes may share descriptors; dispatch must use the live system too.
+    std::array<char, 0xd00> sharedAmmo{}, isolatedStock{};
+    for (size_t offset : {size_t(0xd8), size_t(0xcc8)}) {
+        put(sharedAmmo.data(), offset, withWcse);
+        put(sharedAmmo.data(), offset+8, withWcse+5);
+    }
+    EnergyIdentity sharedIds[2]; int sharedCount = 0;
+    CHECK(planEnergy(sharedAmmo.data(), isolatedStock.data(), wb, bs, sharedIds, sharedCount, access) == 1
+          && sharedCount == 2 && sharedIds[0].guidance == sharedIds[1].guidance);
+    std::array<char, 0x98> sharedSystems[2]{};
+    std::array<char, 0x400> sharedGuidance[2]{}, sharedBoost[2]{}, sharedMarch[2]{}, sharedWcse[2]{};
+    void* sharedBlocks[2][5]{};
+    for (int i = 0; i < 2; ++i) {
+        sharedBlocks[i][0] = sharedGuidance[i].data(); sharedBlocks[i][1] = sharedBoost[i].data();
+        sharedBlocks[i][2] = sharedMarch[i].data(); sharedBlocks[i][4] = sharedWcse[i].data();
+        put(sharedSystems[i].data(), 0x90, sharedIds[i].scheme);
+        put(sharedSystems[i].data(), 0x10, sharedBlocks[i]+0);
+        for (int j : {0, 1, 2, 4}) {
+            put(sharedBlocks[i][j], 0, wb+(j == 0 ? guidanceVtable : j == 4 ? wcseVtable : engineVtable));
+            put(sharedBlocks[i][j], 8, withWcse[j]);
+            put(sharedBlocks[i][j], 0x10, sharedSystems[i].data());
+        }
+        const auto routed = identifyEnergyBlock(sharedGuidance[i].data(), sharedIds, sharedCount, false, access);
+        CHECK(routed == &sharedIds[i]);
+        CHECK(routed && sibling(sharedGuidance[i].data(), *routed, routed->march, wb+engineVtable, access)
+                        == sharedMarch[i].data());
+        CHECK(identifyEnergyBlock(sharedMarch[i].data(), sharedIds, sharedCount, true, access) == &sharedIds[i]);
+        CHECK(maliceBlockMatches(sharedWcse[i].data(), sharedIds[i].wcse, sharedIds[i].scheme, access));
+        CHECK(!maliceBlockMatches(sharedWcse[i].data(), sharedIds[1-i].wcse, sharedIds[1-i].scheme, access));
+    }
+    // Identical component descriptors in another scheme must retain native behavior and state.
+    put(sharedSystems[1].data(), 0x90, isolatedStock.data()+0xd8);
+    const auto foreignBefore = sharedGuidance[1];
+    const auto callsBefore = nativeCalls;
+    if (!identifyEnergyBlock(sharedGuidance[1].data(), sharedIds, sharedCount, false, access))
+        native(sharedGuidance[1].data(), 39.1);
+    CHECK(nativeCalls == callsBefore+1 && sharedGuidance[1] == foreignBefore);
+    CHECK(!identifyEnergyBlock(sharedMarch[1].data(), sharedIds, sharedCount, true, access));
+    CHECK(!maliceBlockMatches(sharedWcse[1].data(), sharedIds[1].wcse, sharedIds[1].scheme, access));
+    put(sharedSystems[1].data(), 0x90, sharedIds[1].scheme);
+    CHECK(!maliceBlockMatches(nullptr, sharedIds[1].guidance, sharedIds[1].scheme, access));
+    CHECK(!maliceBlockMatches(sharedGuidance[1].data(), nullptr, sharedIds[1].scheme, access));
+    CHECK(!maliceBlockMatches(sharedGuidance[1].data(), sharedIds[1].guidance, nullptr, access));
+    auto unreadableSystem = [&](const void* p, size_t n, bool write) {
+        return p != sharedSystems[1].data() && access(p, n, write);
+    };
+    CHECK(!identifyEnergyBlock(sharedGuidance[1].data(), sharedIds, sharedCount, false, unreadableSystem));
+    put(sharedGuidance[1].data(), 0x10, static_cast<void*>(nullptr));
+    CHECK(!identifyEnergyBlock(sharedGuidance[1].data(), sharedIds, sharedCount, false, access));
+
     std::string bytes(549, '\0'); put(bytes.data(), 314, 39.1);
     const auto original = bytes;
     CHECK(!delayController(bytes, [](const void*, size_t, const char*) { return false; }) && bytes == original);

@@ -1,10 +1,35 @@
 // SPDX-License-Identifier: MIT
 // Offline checks for the F-23B missile-support extension. Native services are fixtures.
 #include <windows.h>
+#include <cstdint>
 #include <cstdio>
 #include <cstdlib>
 #include <vector>
+
+// Intercept only SlotHook's protection calls for one fixture slot. All other
+// calls, including fixture setup/cleanup, use the real Windows API.
+struct ProtectionFault {
+    uintptr_t* slot = nullptr;
+    unsigned calls = 0, failCalls = 0, replaceAtCall = 0;
+    uintptr_t foreign = 0;
+};
+static ProtectionFault protectionFault;
+static BOOL hookVirtualProtect(void* address, SIZE_T size, DWORD protection, DWORD* previous) {
+    if (address == protectionFault.slot && size == sizeof(uintptr_t)) {
+        const auto call = ++protectionFault.calls;
+        if (call == protectionFault.replaceAtCall)
+            InterlockedExchange64(reinterpret_cast<volatile LONG64*>(address),
+                static_cast<LONG64>(protectionFault.foreign));
+        if (call < 32 && (protectionFault.failCalls & (1u << call))) {
+            SetLastError(ERROR_ACCESS_DENIED);
+            return FALSE;
+        }
+    }
+    return VirtualProtect(address, size, protection, previous);
+}
+#define VirtualProtect hookVirtualProtect
 #include "SupportHook.h"
+#undef VirtualProtect
 
 static int failures = 0;
 #define CHECK(x) do { if (!(x)) { std::printf("FAIL %s:%d %s\n", __FILE__, __LINE__, #x); ++failures; } } while (0)
@@ -31,6 +56,7 @@ static void* wireTable[13] = {};
 static unsigned nativeTarget = 0;
 static bool stockTracking(void*, unsigned target, unsigned) { return target == nativeTarget; }
 static bool otherTracking(void*, unsigned, unsigned) { return false; }
+static bool foreignTracking(void*, unsigned, unsigned) { return true; }
 
 int main() {
     wireTable[11] = reinterpret_cast<void*>(&wireInhibited);
@@ -86,6 +112,64 @@ int main() {
     CHECK(hook.restore() && page[1] == stock && !hook.installed());
     CHECK(f23radar::SlotHook().prepare(page+1, stock, reinterpret_cast<void*>(&otherTracking)));
     nativeTarget = 7; CHECK(reinterpret_cast<f23radar::TrackingFunction>(page[1])(nullptr, 7, 0));
+
+    const auto replacement = reinterpret_cast<uintptr_t>(&otherTracking);
+    const auto foreign = reinterpret_cast<uintptr_t>(&foreignTracking);
+    auto pageProtection = [&]() {
+        MEMORY_BASIC_INFORMATION state{};
+        CHECK(VirtualQuery(page, &state, sizeof(state)) != 0);
+        return state.Protect;
+    };
+    auto resetSlot = [&](uintptr_t value) {
+        protectionFault = {};
+        DWORD previous = 0, ignored = 0;
+        CHECK(VirtualProtect(page, 4096, PAGE_READWRITE, &previous));
+        page[1] = value;
+        CHECK(VirtualProtect(page, 4096, PAGE_READONLY, &ignored));
+    };
+    // Failure before the exchange changes neither the pointer nor installed state.
+    protectionFault = {page+1, 0, 1u << 1, 0, 0};
+    CHECK(!hook.install() && page[1] == stock && !hook.installed());
+    CHECK(protectionFault.calls == 1 && pageProtection() == PAGE_READONLY);
+    resetSlot(replacement);
+    protectionFault = {page+1, 0, 1u << 1, 0, 0};
+    CHECK(!hook.restore() && page[1] == replacement && hook.installed());
+    CHECK(protectionFault.calls == 1 && pageProtection() == PAGE_READONLY);
+
+    // Failure after the exchange must roll back install and restore alike.
+    for (bool restoring : {false, true}) {
+        const auto before = restoring ? replacement : stock;
+        resetSlot(before);
+        protectionFault = {page+1, 0, 1u << 2, 0, 0};
+        CHECK(!(restoring ? hook.restore() : hook.install()));
+        CHECK(page[1] == before && hook.installed() == restoring);
+        CHECK(protectionFault.calls == 3 && pageProtection() == PAGE_READONLY);
+    }
+    // A competing writer after our exchange remains untouched by rollback.
+    for (bool restoring : {false, true}) {
+        resetSlot(restoring ? replacement : stock);
+        protectionFault = {page+1, 0, 1u << 2, 2, foreign};
+        CHECK(!(restoring ? hook.restore() : hook.install()));
+        CHECK(page[1] == foreign && !hook.installed());
+        CHECK(protectionFault.calls == 3 && pageProtection() == PAGE_READONLY);
+    }
+    resetSlot(foreign);
+    CHECK(!hook.install() && !hook.restore());
+    CHECK(page[1] == foreign && !hook.installed() && pageProtection() == PAGE_READONLY);
+    // If the bounded protection retry also fails, still roll back our pointer
+    // and report failure. Do not claim the original page protection was restored.
+    for (bool restoring : {false, true}) {
+        const auto before = restoring ? replacement : stock;
+        resetSlot(before);
+        protectionFault = {page+1, 0, (1u << 2) | (1u << 3), 0, 0};
+        CHECK(!(restoring ? hook.restore() : hook.install()));
+        CHECK(page[1] == before && hook.installed() == restoring);
+        CHECK(protectionFault.calls == 3 && pageProtection() == PAGE_READWRITE);
+    }
+    resetSlot(stock);
+    CHECK(hook.install() && hook.installed() && page[1] == replacement);
+    CHECK(hook.restore() && !hook.installed() && page[1] == stock);
+    CHECK(pageProtection() == PAGE_READONLY);
     VirtualFree(page, 0, MEM_RELEASE);
 
     // MALICE support hold: only a missile that had support, through terminal flight,
@@ -127,6 +211,6 @@ int main() {
     reused.apply(update, 14.2); reused.refresh(3u, 4u, 13.0); CHECK(!reused.supported);  // clock went back
 
     if (failures) return EXIT_FAILURE;
-    std::printf("PASS: support gates, MSI trackfile lookup, scope rejection, vtable slot swap and MALICE hold\n");
+    std::printf("PASS: support gates, MSI trackfile lookup, scope rejection, transactional slot swap and MALICE hold\n");
     return EXIT_SUCCESS;
 }

@@ -17,6 +17,24 @@ constexpr const char* controllerRunHash = "f4f764748943e476d4e9f0ddce22c2ed59b0e
 // with the stock AIM-120C; the hold is then off and the energy profile is unchanged.
 struct EnergyIdentity { void* scheme{}; void* guidance{}; void* boost{}; void* march{}; void* controller{}; void* wcse{}; };
 
+// Match both identities: normal and network schemes may share a component descriptor.
+template<class Access>
+bool maliceBlockMatches(const void* block, const void* descriptor, const void* scheme, Access access) {
+    if (!descriptor || !scheme || !access(block, 0x18, false)
+        || profileField<void*>(block, 8) != descriptor) return false;
+    const auto system = profileField<void*>(block, 0x10);
+    return access(system, 0x98, false) && profileField<void*>(system, 0x90) == scheme;
+}
+
+template<class Access>
+const EnergyIdentity* identifyEnergyBlock(const void* block, const EnergyIdentity* identities,
+                                          int count, bool engine, Access access) {
+    for (int i = 0; i < count; ++i)
+        if (maliceBlockMatches(block, engine ? identities[i].march : identities[i].guidance,
+                               identities[i].scheme, access)) return &identities[i];
+    return nullptr;
+}
+
 // The existing missile profile proves ammunition identity. This also rejects shared motors and controllers.
 template<class Access>
 int planEnergy(void* malice, void* stock, uintptr_t wb, uintptr_t bs,

@@ -2,11 +2,109 @@
 local root = os.getenv("F23B_RUNTIME_ROOT") or "Mods/aircraft"
 LockOn_Options = {script_path = root .. "/F-23B-Player/Cockpit/ExteriorVisuals/"}
 local path = LockOn_Options.script_path .. "RadarUpgrade.lua"
+local original_os = os
+local trace_value = "1" -- Existing diagnostic assertions exercise the explicit private mode.
+local trace_os = setmetatable({getenv=function(name)
+    if name == "F23B_PRIVATE_TRACE" then return trace_value end
+    return original_os.getenv(name)
+end}, {__index=original_os})
+os = trace_os
 local calls, notices, logs = 0, 0, {}
 local messages = {}
 log = {INFO=1, ERROR=2, write=function(_, _, message) logs[#logs+1]=message end}
 print_message_to_user = function(message) notices=notices+1; messages[#messages+1]=message end
 local original = package.loadlib
+-- Public logging is quiet by default, including unavailable or failing environment access.
+local regression_failures = {}
+local function regression(name, body)
+    local ok, why = pcall(body)
+    print((ok and "PASS: " or "FAIL: ") .. name .. (ok and "" or (": " .. tostring(why))))
+    if not ok then regression_failures[#regression_failures+1] = name end
+    os = trace_os
+end
+local function native_result(fields)
+    package.loadlib = function() return function() return function() return unpack(fields, 1, 28) end end end
+end
+local function healthy_result()
+    return {1,754,2,1,0.2,-0.1,1,1,12,754,1,"target=754 decision=native",
+        1,474,475,"alias counters","launch zone counters",1,"MALICE pulse: missile_id=123",
+        "energy counters",1,1,10,1,11,12,13,4}
+end
+local quiet_readers = {
+    {name="unset trace"}, {name="zero trace", value="0"},
+    {name="non-opt-in text", value="true"}, {name="non-string trace", value=1},
+    {name="missing os", mode="missing-os"}, {name="missing getenv", mode="missing-getenv"},
+    {name="failing getenv", mode="error"},
+}
+for _, config in ipairs(quiet_readers) do
+    regression("radar quiet mode: " .. config.name, function()
+        trace_value = config.value
+        if config.mode == "missing-os" then os = nil
+        elseif config.mode == "missing-getenv" then os = {}
+        elseif config.mode == "error" then os = {getenv=function() error("environment unavailable") end} end
+        logs = {}; local prior = notices
+        native_result(healthy_result())
+        local quiet_tick = dofile(path)
+        local target, side, az, el, cue_valid, mask, ready = quiet_tick(true, true)
+        quiet_tick(true, true)
+        assert(target == 754 and side == 2 and az == 0.2 and el == -0.1 and cue_valid and mask == 4 and ready,
+            "quiet mode changed native target, cue, payload or readiness outputs")
+        assert(notices == prior, "quiet mode displayed a custom popup")
+        assert(#logs == 0, "quiet mode emitted routine developer diagnostics")
+    end)
+end
+regression("radar private trace requires exact opt-in", function()
+    trace_value = "1"; logs = {}; local prior = notices
+    native_result(healthy_result()); local private_tick = dofile(path)
+    local target, side, az, el, cue_valid, mask, ready = private_tick(true, true)
+    assert(target == 754 and side == 2 and az == 0.2 and el == -0.1 and cue_valid and mask == 4 and ready)
+    assert(#logs > 0 and notices == prior, "private trace was lost or displayed a popup")
+end)
+regression("pending MALICE profile remains quiet", function()
+    trace_value = nil; logs = {}; local prior = notices
+    local fields = healthy_result(); fields[11] = -1; native_result(fields)
+    local pending_tick = dofile(path); assert(select(7, pending_tick()) == true); pending_tick()
+    assert(#logs == 0 and notices == prior, "pending profile was reported as a public failure")
+end)
+regression("public main failures retain one concise log", function()
+    trace_value = nil
+    for _, mode in ipairs({"missing", "update", "status"}) do
+        logs = {}; local prior = notices
+        if mode == "missing" then package.loadlib = function() return nil, "missing DLL" end
+        elseif mode == "update" then package.loadlib = function() return function() return function() error("update failed") end end end
+        else native_result({-1}) end
+        local failure_tick = dofile(path)
+        for _ = 1, 2 do
+            local target, side, _, _, cue_valid, mask, ready = failure_tick()
+            assert(target == nil and side == -1 and not cue_valid and mask == 0 and not ready,
+                "failed main connection changed the unavailable contract")
+        end
+        assert(#logs == 1 and logs[1]:find("connection OFF", 1, true) and notices == prior,
+            "public main failure was hidden, repeated or displayed as a popup")
+    end
+end)
+regression("public feature failures log once without popup", function()
+    trace_value = nil; logs = {}; local prior = notices
+    local fields = {1,754,2,-1,0,0,0,0,0,0,-4,nil,-25,474,475,nil,nil,-45,nil,nil,-50,-42,0,-46,0,0,0,0}
+    native_result(fields); local failure_tick = dofile(path)
+    assert(select(7, failure_tick()) == true, "feature fault disconnected the main helper")
+    local first_count = #logs; failure_tick()
+    local text = table.concat(logs, "\n")
+    for _, fragment in ipairs({"support extension unavailable", "code -4", "code -25", "code -45", "code -50", "code -42", "code -46", "ranking exclusion failed"}) do
+        assert(text:find(fragment, 1, true), "public failure missing: " .. fragment)
+    end
+    assert(first_count == #logs and notices == prior, "feature failure repeated or displayed a popup")
+end)
+regression("public native error messages survive quiet mode", function()
+    trace_value = nil; logs = {}; local prior = notices
+    local fields = healthy_result(); fields[19] = "ERROR MALICE recovery: missile_id=123 check=INS; native guidance retained"
+    native_result(fields); local error_tick = dofile(path); error_tick()
+    assert(#logs == 1 and logs[1] == fields[19] and notices == prior, "native failure was hidden or displayed as a popup")
+    fields[19] = nil; error_tick(); assert(#logs == 1, "native failure was duplicated")
+end)
+assert(#regression_failures == 0, table.concat(regression_failures, "; "))
+trace_value = "1"; os = trace_os; logs = {}; notices = 0; messages = {}
+log.write = function(_, _, message) logs[#logs+1] = message end
 local result = 0
 local scope
 local cue
@@ -219,8 +317,10 @@ end}
 package.loadlib = function() return function() return function() return 0 end end end
 local before = #messages
 tick = dofile(path); tick(); tick()
-assert(closed and #messages == before + 1)
-assert(messages[#messages]:find("Check all files (slow)", 1, true))
+assert(closed and #messages == before, "legacy connection displayed a custom popup")
+assert(logs[#logs]:find("cockpit connection", 1, true), "legacy connection was not logged")
 io = original_io
 package.loadlib = original
+os = original_os
+assert(notices == 0, "radar diagnostics displayed a custom popup")
 print("PASS: radar loader, bounded failures, native reports, flare rejection, quiet startup diagnostics and read-only legacy detection")

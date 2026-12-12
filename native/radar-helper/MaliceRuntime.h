@@ -172,18 +172,14 @@ static int timerCount = 0;
 
 // Call with the lock held. Unmatched descriptors receive the original function without state writes.
 static const f23radar::EnergyIdentity* identify(void* block, bool engine) {
-    if (!active || !accessible(block, 0x18)) return nullptr;
-    auto desc = field<void*>(block, 8);
-    for (int i = 0; i < identityCount; ++i)
-        if (desc == (engine ? identities[i].march : identities[i].guidance)) return &identities[i];
-    return nullptr;
+    if (!active) return nullptr;
+    return f23radar::identifyEnergyBlock(block, identities, identityCount, engine, accessible);
 }
 // Call with the lock held. Only a MALICE datalink descriptor matches; every other missile passes through.
 static bool identifyWcse(void* block) {
     if (!active || holdStatus != 1 || !accessible(block, 0x298)) return false;
-    auto desc = field<void*>(block, 8);
     for (int i = 0; i < identityCount; ++i)
-        if (identities[i].wcse && desc == identities[i].wcse) return true;
+        if (f23radar::maliceBlockMatches(block, identities[i].wcse, identities[i].scheme, accessible)) return true;
     return false;
 }
 // Called under the mutex, from the actual native weapon callbacks.
@@ -290,7 +286,12 @@ static double engine(void* block, double time) {
                     }
                 } else if (status == 1 && !it->second.withheld) {
                     // A held pulse is checked again until the missile ends; only the first decision reports a fault.
-                    status = -45; messages.emplace_back("ERROR MALICE energy: sibling identity check failed; no ignition");
+                    const char* check = !boost ? "boost-sibling" : !gp ? "guidance-sibling"
+                        : !accessible(gp, 0x230) ? "guidance-state" : "march-state";
+                    char line[224];
+                    std::snprintf(line, sizeof(line), "ERROR MALICE energy: missile_id=%llx check=%s; no ignition",
+                        static_cast<unsigned long long>(reinterpret_cast<uintptr_t>(system)), check);
+                    status = -45; messages.emplace_back(line);
                 }
             }
         }
@@ -358,11 +359,9 @@ static int candidate(void* handler, void* object) {
         Guard guard;
         if (active && chaffStatus == 1 && accessible(handler, 16)) {
             auto sensor = field<void*>(handler, 8);
-            if (accessible(sensor, 16)) {
-                auto descriptor = field<void*>(sensor, 8);
-                for (int i = 0; i < identityCount; ++i)
-                    if (descriptor && descriptor == recoveryIdentities[i].sensor) isMalice = true;
-            }
+            for (int i = 0; i < identityCount; ++i)
+                if (f23radar::maliceBlockMatches(sensor, recoveryIdentities[i].sensor,
+                                                identities[i].scheme, accessible)) isMalice = true;
         }
     }
     if (isMalice) {

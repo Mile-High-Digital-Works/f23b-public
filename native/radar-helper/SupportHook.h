@@ -118,7 +118,16 @@ class SlotHook {
         if (!VirtualProtect(slot, 8, PAGE_READWRITE, &protect)) return false;
         const bool ok = InterlockedCompareExchange64(reinterpret_cast<volatile LONG64*>(slot),
             static_cast<LONG64>(desired), static_cast<LONG64>(expected)) == static_cast<LONG64>(expected);
-        return VirtualProtect(slot, 8, protect, &unused) != FALSE && ok;
+        if (VirtualProtect(slot, 8, protect, &unused)) return ok;
+        // The operation failed after the pointer exchange. Undo only our own
+        // write; a foreign replacement must survive. Restore has the same
+        // transaction rule as install, so failed cleanup retains its live hook.
+        if (ok) InterlockedCompareExchange64(reinterpret_cast<volatile LONG64*>(slot),
+            static_cast<LONG64>(expected), static_cast<LONG64>(desired));
+        // One bounded protection retry. Even if this also fails, the caller
+        // receives failure and installed() still reflects the actual pointer.
+        VirtualProtect(slot, 8, protect, &unused);
+        return false;
     }
 public:
     // Accepts only the reviewed slot content: the stock function, or this hook already installed.

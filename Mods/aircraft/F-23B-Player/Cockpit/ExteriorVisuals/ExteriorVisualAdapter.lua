@@ -1,4 +1,10 @@
 -- SPDX-License-Identifier: MIT
+-- Private test launchers opt into file-only tracing; normal releases stay quiet.
+local private_trace = false
+if type(os) == "table" and type(os.getenv) == "function" then
+    local ok, value = pcall(os.getenv, "F23B_PRIVATE_TRACE")
+    private_trace = ok and value == "1"
+end
 -- F-23 exterior weapon-door sequencer. The installed Hornet remains the sole
 -- owner of SMS, ammunition, launch authorization, guidance and ballistics.
 -- Missile selection leaves bays closed. One trigger edge queues door opening,
@@ -78,6 +84,7 @@ local state = {
     trigger_input = false,
     trigger_pending = false,
     native_trigger_down = false,
+    trigger_release_pending = false,
     trigger_tap_remaining = 0.0,
     release_input = false,
     release_pending = false,
@@ -99,6 +106,8 @@ local state = {
     persistence_mismatch_noted = false,
     hotas = nil,
     hotas_error_noted = false,
+    forwarding_failures = {},
+    mode_fault_reported = false,
     previous_gun_effect = false,
     previous_left_nozzle = -1.0,
     previous_right_nozzle = -1.0,
@@ -111,8 +120,11 @@ local state = {
 local sensor_data = get_base_data()
 
 local function note(message)
-    if type(log) == "table" and type(log.write) == "function" then
-        log.write("F23B_EXT_VIS", log.INFO, message)
+    local failed = message:sub(1, 6) == "ERROR:"
+    local warning = message:sub(1, 8) == "WARNING:"
+    if (private_trace or failed or warning)
+        and type(log) == "table" and type(log.write) == "function" then
+        log.write("F23B_EXT_VIS", failed and log.ERROR or log.INFO, message)
     end
 end
 
@@ -163,14 +175,14 @@ local function update_light_blackout()
         panel:update_arguments()
         return panel:get_argument_value(47), panel:get_argument_value(48)
     end)
-    local blackout = not ok or type(aa) ~= "number" or type(ag) ~= "number"
-        or aa > 0.001 or ag > 0.001
-    write_argument(LIGHT_BLACKOUT_ARGUMENT, blackout and 1.0 or 0.0)
-    -- Both lamps on can mean lamp test. Unknown/ambiguous mode must not
-    -- send an automatic HOTAS command into another native sensor mode.
     local known = ok and type(aa) == "number" and type(ag) == "number"
+        and aa == aa and ag == ag and math.abs(aa) < math.huge and math.abs(ag) < math.huge
+    local blackout = not known or aa > 0.001 or ag > 0.001
+    write_argument(LIGHT_BLACKOUT_ARGUMENT, blackout and 1.0 or 0.0)
+    -- Both lamps on can mean lamp test. Keep that valid ambiguous state distinct
+    -- from a failed read; neither authorizes automatic sensor-mode commands.
     return known and aa > 0.001 and ag <= 0.001,
-        known and ag > 0.001 and aa <= 0.001
+        known and ag > 0.001 and aa <= 0.001, known
 end
 
 local function trim(value)
@@ -246,11 +258,16 @@ local function forward_hornet(command, value, label, quiet)
     -- frame and prevents the matching release from ever being sent.
     local ok, failure = pcall(hotas.performClickableAction, hotas,
         command, value, false)
+    local failure_key = tostring(command) .. ":" .. tostring(value)
     if not ok then
-        note("ERROR: Hornet HOTAS forwarding failed for " .. label
-            .. ": " .. tostring(failure))
+        if not state.forwarding_failures[failure_key] then
+            state.forwarding_failures[failure_key] = true
+            note("ERROR: Hornet HOTAS forwarding failed for " .. label
+                .. ": " .. tostring(failure))
+        end
         return false
     end
+    state.forwarding_failures[failure_key] = nil
     if not quiet then
         note(string.format("forwarded Hornet HOTAS: %s command=%d value=%.1f",
             label, command, value))
@@ -260,14 +277,17 @@ end
 
 local function end_native_trigger()
     if state.native_trigger_down then
+        state.trigger_release_pending = true
         if forward_hornet(HORNET_TRIGGER_SECOND_DETENT, 0.0,
                 "trigger-second-detent") then
             state.native_trigger_down = false
+            state.trigger_release_pending = false
             state.main_bay_hold = MAIN_BAY_POST_TRIGGER_HOLD_SECONDS
             return true
         end
         return false
     end
+    state.trigger_release_pending = false
     return true
 end
 
@@ -417,7 +437,7 @@ function post_initialize()
 end
 
 function update()
-    local air_to_air, air_to_ground = update_light_blackout()
+    local air_to_air, air_to_ground, mode_read_valid = update_light_blackout()
     -- Direct presses bypass the bay sequence but still need a matching release.
     if state.direct_release_down and (air_to_ground or not state.release_input) then
         end_direct_release()
@@ -474,8 +494,15 @@ function update()
     -- The gun route bypasses ranking. IR keeps native seeker acquisition.
     local ir_weapon = state.selected_weapon == "SIDEWINDER"
         or state.selected_weapon == "9X" or state.selected_weapon == "9M"
-    local radar_weapon = air_to_air and state.selected_mode == MODE_MISSILE
-        and not ir_weapon and not gun_route
+    local radar_selected = state.selected_mode == MODE_MISSILE and not ir_weapon and not gun_route
+    local radar_weapon = air_to_air and radar_selected
+    local unknown_radar_mode = radar_selected and not mode_read_valid
+    if unknown_radar_mode and not state.mode_fault_reported then
+        state.mode_fault_reported = true
+        note("ERROR: native master-mode data unavailable; radar consent refused")
+    elseif not unknown_radar_mode then
+        state.mode_fault_reported = false
+    end
     local radar_target, target_side, cue_az, cue_el, cue_valid, harm_mask, connection_ready = update_radar_upgrade(
         air_to_air and not gun_route, ir_weapon and air_to_air)
     state.loaded_harm_mask = type(harm_mask) == "number" and harm_mask or 0
@@ -488,19 +515,15 @@ function update()
         ir_seeker_azimuth:set(cue_az)
         ir_seeker_elevation:set(cue_el)
     end
-    if radar_weapon and target_side ~= 2 then
+    if unknown_radar_mode or (radar_weapon and target_side ~= 2) then
         if state.trigger_pending or state.native_trigger_down then
             state.trigger_pending = false
             state.trigger_tap_remaining = 0.0
             end_native_trigger()
-            local reason = connection_ready and "no verified opposing target"
-                or "weapon and radar connection off"
+            local reason = unknown_radar_mode and "master mode unavailable"
+                or (connection_ready and "no verified opposing target" or "weapon and radar connection off")
             note("radar shot cancelled: " .. reason .. "; id="
                 .. tostring(radar_target) .. " side=" .. tostring(target_side))
-            if type(print_message_to_user) == "function" then
-                print_message_to_user("F-23B: radar shot inhibited. " .. (connection_ready
-                    and "No verified hostile target." or "Weapon and radar connection OFF."))
-            end
         end
     end
     local main_route = release_route or (not gun_route and (state.trigger_pending
@@ -552,7 +575,7 @@ function update()
         end_native_release()
     end
 
-    if state.trigger_pending then
+    if state.trigger_pending and not state.trigger_release_pending then
         local ready = (gun_route and state.gun_door >= 0.999)
             or (not gun_route and state.main_bay >= 0.999)
         if ready and forward_hornet(HORNET_TRIGGER_SECOND_DETENT, 1.0,
@@ -576,10 +599,10 @@ function update()
             state.trigger_tap_remaining - UPDATE_STEP)
         if state.trigger_tap_remaining == 0.0 then end_native_trigger() end
     end
-    -- A genuine Lua error must not strand the native trigger down. Keep
-    -- retrying only its idempotent release after the pilot lets go.
-    if state.native_trigger_down and not state.trigger_input
-        and state.trigger_tap_remaining <= 0.0 then
+    -- Once requested, release remains due across selection/target changes and
+    -- held physical input. Retry only the idempotent up edge until it succeeds.
+    if state.native_trigger_down and (state.trigger_release_pending
+        or (not state.trigger_input and state.trigger_tap_remaining <= 0.0)) then
         end_native_trigger()
     end
 

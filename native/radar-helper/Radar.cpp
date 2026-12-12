@@ -792,11 +792,13 @@ static int early_install() {
     if (aliasStatus.load() != 0) return aliasStatus.load();
     auto cockpit = GetModuleHandleW(L"CockpitBase.dll"), weapons = GetModuleHandleW(L"WeaponsBase.dll");
     auto blocks = GetModuleHandleW(L"WeaponBlocks.dll"), weaponRuntime = GetModuleHandleW(L"Weapons.dll");
-    if (!cockpit || !weapons || !blocks || !weaponRuntime) return -20;
+    auto world = GetModuleHandleW(L"WorldGeneral.dll");
+    if (!cockpit || !weapons || !blocks || !weaponRuntime || !world) return -20;
     if (!matches(cockpit, "23ecd629df3e4be52b66ca644c3cd0dba995b2bbcd25d59c69fb00efd85c43bc")
         || !matches(weapons, "39f23ea363f9939b7684bd760217609456b6fddbe491c524a748a0d3233a6082")
         || !matches(blocks, "0df5cb0b27956df87294f6937b150b7fc13e2503b639593ea24917f98569f393")
-        || !matches(weaponRuntime, "cec2879a0f6ed4162a04547633f8e027c8d6e9946168169dbfb40903cca66f0d")) return -25;
+        || !matches(weaponRuntime, "cec2879a0f6ed4162a04547633f8e027c8d6e9946168169dbfb40903cca66f0d")
+        || !matches(world, "248fc28883d6c18b5d2d0f7f86ed472aeacc8613e785ab6ec2be49de0c821188")) return -25;
     const auto path = expected_hornet_path();
     if (path.empty() || !file_matches(path.c_str(), "6d96295d7cd23ae911b863a4b37d87c94cd5e160db0c5535eb69abf520e2273f"))
         return -25;

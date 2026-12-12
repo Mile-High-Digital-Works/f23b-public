@@ -1,4 +1,10 @@
 -- SPDX-License-Identifier: MIT
+-- Private test launchers opt into file-only tracing; normal releases stay quiet.
+local private_trace = false
+if type(os) == "table" and type(os.getenv) == "function" then
+    local ok, value = pcall(os.getenv, "F23B_PRIVATE_TRACE")
+    private_trace = ok and value == "1"
+end
 -- Loaded only by the F-23B-specific plugin system. No cockpit command is required.
 local native_update
 local attempted = false
@@ -14,10 +20,8 @@ local function write_log(message, failed)
     end
 end
 local function report(message, failed, player_message)
-    write_log(message, failed)
-    if failed and type(print_message_to_user) == "function" then
-        print_message_to_user(player_message or ("F-23B: " .. message .. ". See dcs.log."))
-    end
+    if failed then write_log(player_message or message, true)
+    elseif private_trace then write_log(message, false) end
 end
 local function connection_failed(message)
     native_update = nil
@@ -86,7 +90,7 @@ return function(ranking_scope, cue_ir)
     -- missile's own target while that target remains a radar or network trackfile.
     if support ~= nil and support ~= support_reported then
         report(support == 1 and "Missile support extension active: fired-upon MSI trackfiles"
-            or "Missile support extension unavailable; native Hornet support only", false)
+            or "Missile support extension unavailable; native Hornet support only", support ~= 1)
         support_reported = support
     end
     if granted and granted ~= 0 and granted ~= support_target then
@@ -98,7 +102,7 @@ return function(ranking_scope, cue_ir)
     if profile ~= nil and profile ~= profile_reported and profile ~= 0 then
         report(profile == 1 and ("MALICE profile active: update window 600 s, INS time 600 s, seeker FOV 15 deg, "
             .. "handoff 29.6 km, 5 m2 reference 40 km, Doppler filter 4 m/s")
-            or ("MALICE profile unavailable (code " .. tostring(profile) .. "); native INS and seeker values apply"), false)
+            or ("MALICE profile unavailable (code " .. tostring(profile) .. "); native INS and seeker values apply"), profile < -1)
         profile_reported = profile
     end
     -- Read-only diagnostics per supported missile target: decision, trackfile state and source ages.
@@ -144,7 +148,7 @@ return function(ranking_scope, cue_ir)
     if type(energy_message) == "string" then report(energy_message, energy_message:sub(1, 5) == "ERROR") end
     if type(energy_diag) == "string" and alias_ticks % 1000 == 1 then report("MALICE energy diag: " .. energy_diag, false) end
     -- Independent weapons: the Hornet sees MALICE as its AMRAAM and Block II as its AIM-9X store.
-    -- The F-23B Player entry script connects them before the cockpit initializes; this reports the
+    -- ForceBridge requests the early connection before forwarding native callbacks; this reports its
     -- state. Codes 2 and 3 are transient: waiting for FA18C.dll, then for the first payload request.
     if alias ~= nil and alias ~= alias_reported and alias ~= 0 and alias ~= -21 then
         if alias == 1 then

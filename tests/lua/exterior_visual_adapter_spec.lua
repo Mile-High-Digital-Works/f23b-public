@@ -1,5 +1,12 @@
 -- SPDX-License-Identifier: MIT
 local runtime_root = os.getenv("F23B_RUNTIME_ROOT") or "Mods/aircraft"
+local original_os = os
+local trace_value = "1" -- Existing diagnostic assertions exercise the explicit private mode.
+local trace_os = setmetatable({getenv=function(name)
+    if name == "F23B_PRIVATE_TRACE" then return trace_value end
+    return original_os.getenv(name)
+end}, {__index=original_os})
+os = trace_os
 -- Execute the production door-first Hornet trigger sequencer in a minimal DCS
 -- device sandbox. This proves ordering and routing, not DCS runtime pixels.
 local adapter_path =
@@ -16,6 +23,7 @@ local GUN_EFFECT = 350
 local commands = dofile(bridge_path)
 
 local native_mode = { [47]=0, [48]=0 }
+local mode_read_failure = false
 local cockpit_device
 local hornet_device
 local aircraft
@@ -100,7 +108,10 @@ function GetSelf()
 end
 
 function GetDevice(id)
-    if id == 0 then return {update_arguments=function() end, get_argument_value=function(_, a) return native_mode[a] end} end
+    if id == 0 then return {update_arguments=function() end, get_argument_value=function(_, a)
+        if mode_read_failure then error("master mode read failed") end
+        return native_mode[a]
+    end} end
     requested_device = id
     return hornet_device
 end
@@ -171,6 +182,8 @@ end
 
 local function fresh_adapter(initial_hud, action_return_value, initial_carrier)
     native_mode = {[47]=1, [48]=0, [135]=1}
+    mode_read_failure = false
+    player_messages = {}
     params = {WS_IR_MISSILE_LOCK={value=1}}
     radar_target, radar_side = 754, 2
     radar_failure = false
@@ -227,6 +240,138 @@ local function reach(argument, target, limit, context)
     end
     error(context .. ": argument " .. argument .. " did not reach " .. target, 2)
 end
+
+-- These regressions exercise the production adapter through its existing device sandbox.
+local regression_failures = {}
+local function regression(name, body)
+    local ok, why = pcall(body)
+    print((ok and "PASS: " or "FAIL: ") .. name .. (ok and "" or (": " .. tostring(why))))
+    if not ok then regression_failures[#regression_failures+1] = name end
+    os = trace_os; trace_value = "1"; package.loadlib = mock_loadlib
+end
+local function forwarding_errors()
+    local count = 0
+    for _, line in ipairs(logs) do if line:find("forwarding failed", 1, true) then count = count+1 end end
+    return count
+end
+local function shot_snapshot(trace)
+    trace_value = trace
+    fresh_adapter(missile_hud("120B", 3))
+    SetCommand(commands.SELECT_AMRAAM, 1)
+    SetCommand(commands.TRIGGER_SECOND_DETENT, 1); SetCommand(commands.TRIGGER_SECOND_DETENT, 0)
+    advance(200)
+    check(forwarded_count(3002, 1) == 1 and forwarded_count(3002, 0) == 1 and near(value(MAIN_BAY), 0),
+        "logging mode changed the completed radar shot")
+    check(#player_messages == 0, "shot displayed a custom popup")
+    return {forwarded=forwarded, writes=writes, log_count=#logs}
+end
+regression("quiet/trace modes preserve identical bay and trigger outcomes", function()
+    local quiet = shot_snapshot(nil)
+    check(quiet.log_count == 0, "public shot emitted routine developer logs")
+    local traced = shot_snapshot("1")
+    check(traced.log_count > 0, "private trace lost routine diagnostics")
+    check(#quiet.forwarded == #traced.forwarded and #quiet.writes == #traced.writes, "trace changed action counts")
+    for i, call in ipairs(quiet.forwarded) do
+        local other = traced.forwarded[i]
+        for key, v in pairs(call) do check(other[key] == v, "trace changed native action " .. key) end
+    end
+    for i, item in ipairs(quiet.writes) do
+        check(item.argument == traced.writes[i].argument and item.value == traced.writes[i].value,
+            "trace changed exterior motion")
+    end
+end)
+for _, missing in ipairs({"os", "getenv", "error"}) do
+    regression("adapter environment fallback: " .. missing, function()
+        if missing == "os" then os = nil elseif missing == "getenv" then os = {}
+        else os = {getenv=function() error("environment unavailable") end} end
+        fresh_adapter(missile_hud("9X", 2))
+        SetCommand(commands.SELECT_SIDEWINDER, 1)
+        SetCommand(commands.TRIGGER_SECOND_DETENT, 1); SetCommand(commands.TRIGGER_SECOND_DETENT, 0)
+        advance(100)
+        check(forwarded_count(3002, 1) == 1 and forwarded_count(3002, 0) == 1, "environment lookup changed IR firing")
+        check(#logs == 0 and #player_messages == 0, "environment fallback was not quiet")
+    end)
+end
+for _, invalid in ipairs({
+    {name="read exception", failure=true, mode={[47]=1,[48]=0}},
+    {name="missing argument", mode={[47]=1}},
+    {name="non-number", mode={[47]="invalid",[48]=0}},
+    {name="NaN", mode={[47]=0/0,[48]=0}},
+    {name="positive infinity", mode={[47]=math.huge,[48]=0}},
+    {name="negative infinity", mode={[47]=1,[48]=-math.huge}},
+}) do
+    regression("invalid master mode inhibits identified radar missile: " .. invalid.name, function()
+        fresh_adapter(missile_hud("120B", 3)); SetCommand(commands.SELECT_AMRAAM, 1)
+        native_mode = invalid.mode; mode_read_failure = invalid.failure
+        radar_target, radar_side = 754, 2
+        SetCommand(commands.TRIGGER_SECOND_DETENT, 1); advance(160)
+        check(forwarded_count(3002, 1) == 0 and ranking_scope == false, "invalid mode authorized radar consent/ranking")
+        check(#player_messages == 0, "invalid-mode inhibition displayed a custom popup")
+    end)
+end
+regression("invalid mode leaves independent IR and gun behavior intact", function()
+    for _, selection in ipairs({commands.SELECT_SIDEWINDER, commands.SELECT_GUN}) do
+        fresh_adapter(missile_hud("9X", 2)); SetCommand(selection, 1)
+        mode_read_failure = true; radar_target, radar_side = 720, 1
+        SetCommand(commands.TRIGGER_SECOND_DETENT, 1); advance(40)
+        check(forwarded_count(3002, 1) == 1, "invalid mode blocked IR or gun")
+    end
+end)
+regression("pending trigger-up retries across weapon changes before another down", function()
+    trace_value = nil; fresh_adapter(missile_hud("120B", 3)); SetCommand(commands.SELECT_AMRAAM, 1)
+    SetCommand(commands.TRIGGER_SECOND_DETENT, 1); advance(25)
+    check(forwarded_count(3002, 1) == 1, "initial consent missing")
+    local native_action = hornet_device.performClickableAction
+    local refuse_up, up_attempts = true, 0
+    hornet_device.performClickableAction = function(self, command, v, animated)
+        if command == 3002 and v == 0 then
+            up_attempts = up_attempts+1
+            if refuse_up then error("injected up failure " .. up_attempts) end
+        end
+        return native_action(self, command, v, animated)
+    end
+    SetCommand(commands.SELECT_SIDEWINDER, 1); advance(100)
+    check(up_attempts > 1, "held trigger prevented release retry after selection change")
+    check(forwarded_count(3002, 1) == 1 and forwarded_count(3002, 0) == 0, "failed release invented a completed edge")
+    SetCommand(commands.TRIGGER_SECOND_DETENT, 0); SetCommand(commands.TRIGGER_SECOND_DETENT, 1); advance(30)
+    check(forwarded_count(3002, 1) == 1, "new consent preceded pending trigger-up")
+    check(forwarding_errors() == 1, "repeated HOTAS release failures flooded the log")
+    refuse_up = false; advance(160)
+    local edges = {}
+    for _, call in ipairs(forwarded) do if call.command == 3002 then edges[#edges+1] = call.value end end
+    check(#edges >= 3 and edges[1] == 1 and edges[2] == 0 and edges[3] == 1, "recovered consent edge ordering changed")
+    check(#player_messages == 0, "HOTAS failure displayed a custom popup")
+end)
+regression("radar cancellation release retries after target becomes hostile", function()
+    fresh_adapter(missile_hud("120B", 3)); SetCommand(commands.SELECT_AMRAAM, 1)
+    SetCommand(commands.TRIGGER_SECOND_DETENT, 1); advance(25)
+    local native_action = hornet_device.performClickableAction
+    local failures_left = 1
+    hornet_device.performClickableAction = function(self, command, v, animated)
+        if command == 3002 and v == 0 and failures_left > 0 then failures_left = failures_left-1; error("cancel release failure") end
+        return native_action(self, command, v, animated)
+    end
+    radar_side = 1; update(); radar_side = 2; advance(3)
+    check(forwarded_count(3002, 0) == 1 and forwarded_count(3002, 1) == 1,
+        "target change erased a pending release or generated another consent")
+end)
+regression("HOTAS down retries are deduplicated and recover normally", function()
+    trace_value = nil; fresh_adapter(missile_hud("9X", 2)); SetCommand(commands.SELECT_SIDEWINDER, 1)
+    local native_action = hornet_device.performClickableAction
+    local refuse_down, attempts = true, 0
+    hornet_device.performClickableAction = function(self, command, v, animated)
+        if command == 3002 and v == 1 then attempts = attempts+1; if refuse_down then error("injected down failure " .. attempts) end end
+        return native_action(self, command, v, animated)
+    end
+    SetCommand(commands.TRIGGER_SECOND_DETENT, 1); advance(70)
+    check(attempts > 1 and forwarded_count(3002, 1) == 0, "failed down was not retried correctly")
+    check(forwarding_errors() == 1, "repeated HOTAS down failures flooded the log")
+    refuse_down = false; advance(90)
+    check(forwarded_count(3002, 1) == 1 and forwarded_count(3002, 0) == 1, "HOTAS recovery changed pulse completion")
+    check(#player_messages == 0, "HOTAS error displayed a custom popup")
+end)
+check(#regression_failures == 0, table.concat(regression_failures, "; "))
+trace_value = "1"; os = trace_os; package.loadlib = mock_loadlib
 
 -- A livery can start both aircraft at the stowed pose. Restore the player
 -- initialization pose before post_initialize, while leaving AI livery handling alone.
@@ -553,8 +698,7 @@ for _, failure in ipairs({"missing", "update"}) do
     check(forwarded_count(3002, 1) == 0, "connection failure permitted a radar shot")
     check(logged("radar shot cancelled: weapon and radar connection off"),
         "connection failure was reported as an unverified target")
-    check(player_messages[#player_messages]:find("Weapon and radar connection OFF", 1, true),
-        "inhibited shot did not explain the connection failure")
+    check(#player_messages == 0, "connection inhibition displayed a custom popup")
     package.loadlib = mock_loadlib
 end
 fresh_adapter(missile_hud("120C", 3))
@@ -563,8 +707,8 @@ SetCommand(commands.SELECT_AMRAAM, 1)
 SetCommand(commands.TRIGGER_SECOND_DETENT, 1)
 advance(160)
 check(forwarded_count(3002, 1) == 0, "nil target data permitted a radar shot")
-check(player_messages[#player_messages]:find("No verified hostile target", 1, true),
-    "a working connection with no target was reported as off")
+check(#player_messages == 0 and logged("radar shot cancelled: no verified opposing target"),
+    "target inhibition lost its log reason or displayed a popup")
 -- WVR IR acquisition and guns must not depend on the radar's target.
 for _, selection in ipairs({commands.SELECT_SIDEWINDER, commands.SELECT_GUN}) do
     fresh_adapter(missile_hud("9X", 2))
@@ -813,3 +957,4 @@ check(forwarded_count(3003, 1) == 0 and value(1018) == 0 and value(MAIN_BAY) == 
     "mode exit left a pending HARM or an extended trapeze")
 print("PASS: project HARM: doors, all trapezes, one release, retract, close; any view; Pullback; no-HARM route")
 package.loadlib = original_loadlib
+os = original_os

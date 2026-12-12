@@ -30,6 +30,17 @@ int main(int argc, char** argv) {
             std::cout << useMaliceRecovery(malice != 0, mode, signal != 0, sensor, target, age) << '\n';
         return 0;
     }
+    // A shared sensor descriptor does not grant MALICE filtering to another live scheme.
+    std::array<unsigned char, 0x18> sensorBlock{};
+    std::array<unsigned char, 0x98> sensorSystem{};
+    int sensorDescriptor = 0, maliceScheme = 0, otherScheme = 0;
+    put(sensorBlock.data(), 8, static_cast<void*>(&sensorDescriptor));
+    put(sensorBlock.data(), 0x10, static_cast<void*>(sensorSystem.data()));
+    put(sensorSystem.data(), 0x90, static_cast<void*>(&maliceScheme));
+    CHECK(rejectMaliceChaff(maliceBlockMatches(sensorBlock.data(), &sensorDescriptor, &maliceScheme, access), 0x100, 13));
+    put(sensorSystem.data(), 0x90, static_cast<void*>(&otherScheme));
+    CHECK(!rejectMaliceChaff(maliceBlockMatches(sensorBlock.data(), &sensorDescriptor, &maliceScheme, access), 0x100, 13));
+    CHECK(maliceBlockMatches(sensorBlock.data(), &sensorDescriptor, &otherScheme, access));
     CHECK(rejectMaliceChaff(true, 0x100, 13));
     CHECK(!rejectMaliceChaff(false, 0x100, 13));
     CHECK(!rejectMaliceChaff(true, 0x1, 13));

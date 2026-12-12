@@ -161,3 +161,5 @@ cmake -S native/flight-core -B build/core-v15 -DFIT_PARAMETERS_DIR="$PWD/native/
 cmake --build build/core-v15 --config Release
 ctest --test-dir build/core-v15 -C Release --output-on-failure
 ```
+
+For private weapon captures, set `F23B_PRIVATE_TRACE=1` in the test process environment before DCS starts. Only that exact string enables verbose Lua weapon logs. The default has no routine traces or custom diagnostic popups; failures remain in `dcs.log`. This switch does not change weapon commands or flight settings.

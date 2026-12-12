@@ -3,7 +3,9 @@
 **DCS 2.9.33.31054.1 candidate.** The helper has updated file identities and native hook locations. Offline checks pass; the rebuilt helper has not flown in DCS.
 
 MALICE now preserves second-pulse eligibility when measured range is not closing. Before launch, Block II excludes competing objects while a hostile aircraft is designated. Missile motors, seekers and declared performance values are unchanged. Invalid MALICE fuel or seeker-field data is refused, accepted descriptor values restore exactly on shutdown, and energy-error messages no longer imply every prior change was undone.
-Setup lists the installed and required game versions under **Verify Install**. Connection failures go to `dcs.log` without a briefing popup.
+Radar-missile consent is refused when native mode data cannot be read. A failed trigger release keeps retrying across target and weapon changes. Hook installation checks WorldGeneral before use, rolls back a failed pointer transaction, and matches each MALICE component to its live simulation scheme.
+
+Custom diagnostic popups are removed. Routine weapon traces are off by default; concise failures remain in `dcs.log`. Setup lists the installed and required game versions under **Verify Install**.
 The aircraft requires Windows and an installed, activated DCS F/A-18C Hornet.
 
 ## Handling and exterior
