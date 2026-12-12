@@ -1,7 +1,7 @@
 # F-23B v1.6.1 — pilot guide
 
 Requires an installed, activated **DCS: F/A-18C Hornet**.
-**Compatibility check** · This candidate targets DCS 2.9.33.31054.1. Offline checks pass; flight validation is pending. Use **Verify Install** in F-23B Setup.
+**Compatibility check** · This candidate targets DCS 2.9.33.31054.1. Short airborne checks passed. Takeoff, landing and full handling remain unverified. Use **Verify Install** in F-23B Setup.
 **Multiplayer is untested. VR is untested.**
 
 [Open the printable guide](PILOT_GUIDE.html). Use **Print kneeboard card** to print only the quick reference.
@@ -23,7 +23,7 @@ Go to **F-23B Kneeboard**. [Open the printable version](PILOT_GUIDE.html#kneeboa
 
 Wing damage reduces lift and roll control. Fin damage reduces yaw control.
 
-**Compatibility check** · This candidate targets DCS 2.9.33.31054.1. Offline checks pass; flight validation is pending. Use **Verify Install** in F-23B Setup.
+**Compatibility check** · This candidate targets DCS 2.9.33.31054.1. Short airborne checks passed. Takeoff, landing and full handling remain unverified. Use **Verify Install** in F-23B Setup.
 
 ![The Hornet cockpit used by the F-23B](images/f23b-cockpit.jpg)
 

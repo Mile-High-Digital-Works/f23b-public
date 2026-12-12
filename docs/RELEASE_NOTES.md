@@ -34,7 +34,7 @@ If autosave fails, save the advanced turn with **Save As**. Do not process the r
 The published v1.6 companion can quit after a failed or cancelled save.
 The [published Windows archive](https://github.com/Mile-High-Digital-Works/f23b-public/releases/download/v1.6/F-23B-v1.6-Retribution-Windows.zip) and [source](https://github.com/Mile-High-Digital-Works/f23b-public/releases/download/v1.6/F-23B-v1.6-Retribution-source.zip) are the original v1.6 pair.
 
-The new handling and exterior have offline checks only. Cockpit feel, touchdown rebound, multiplayer and VR remain unverified.
+The new flight bridge and exterior were present during short airborne checks. Cockpit feel, touchdown rebound, multiplayer and VR remain unverified.
 Read the supplied `KNOWN_ISSUES.md` for this candidate. See [published v1.6 limitations](https://github.com/Mile-High-Digital-Works/f23b-public/blob/v1.6/KNOWN_ISSUES.md).
 
 THIS MATERIAL IS NOT MADE OR SUPPORTED BY EAGLE DYNAMICS SA.

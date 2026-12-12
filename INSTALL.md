@@ -2,7 +2,7 @@
 
 Requires Windows and an installed, activated **DCS: F/A-18C Hornet**.
 The v1.6.1 candidate targets **DCS 2.9.33.31054.1**.
-The updated helper passes offline checks; its flight validation is pending.
+Short airborne checks passed on this version. Takeoff and landing remain unverified.
 Both options install the same aircraft, weapons, ten liveries, the F-23B kneeboard card and documentation.
 **Multiplayer is untested. VR is untested.**
 
@@ -89,12 +89,12 @@ Development directory links are not supported by setup.
 
 ## DCS updates
 
-Reinstalling the same files cannot restore compatibility on 2.9.33.31054.1. Both methods allow installation on other DCS builds. The ZIP has no installation-time version check.
+The public v1.6 download targets DCS 2.9.32.30490. Use the supplied v1.6.1 candidate for DCS 2.9.33.31054.1. Both methods allow installation on other DCS builds. The ZIP has no installation-time version check.
 Use **Verify Install** in Setup to check compatibility. The aircraft records connection failures in `dcs.log` under `F23B_RADAR`.
 Radar missile launches, including stock AIM-120C, are blocked while the connection is off.
 MALICE, Block II, project HARM operation, radar upgrades and the 640 NM SA scale are also unavailable.
 Flight, the native Hornet cockpit and radar, bays, lights and liveries remain available.
-Get a compatible build from [the latest release](https://github.com/Mile-High-Digital-Works/f23b-public/releases/latest).
+Check the supported DCS version before downloading [the latest release](https://github.com/Mile-High-Digital-Works/f23b-public/releases/latest).
 DCS 2.9.29.27468 users can retain the [September 29 release](https://github.com/Mile-High-Digital-Works/f23b-public/releases/tag/release-2026-09-29).
 
 ## First flight and help

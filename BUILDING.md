@@ -135,8 +135,8 @@ Packaging preserves the released aircraft bytes. A documentation-only package ne
 ## v1.6.1 candidate
 
 The helper targets DCS 2.9.33.31054.1. Its eight file hashes and native sites were checked against installed binaries and a stock-Hornet capture.
-Native unit checks and twenty captured-ranking scenarios pass. The rebuilt helper has not flown in DCS.
-The new flight bridge and exterior have offline checks only. Multiplayer and VR remain unverified.
+Native unit checks and twenty captured-ranking scenarios pass. Short airborne checks passed on the target DCS build.
+These checks did not cover takeoff, landing or full handling. Multiplayer and VR remain unverified.
 The flight defaults retain the existing handling and dry-power curve.
 The [HARM definition record](docs/evidence/F23B_AGM88G_DEFINITION_2026-11-16.md) separates retained settings from pending flight validation.
 `F23B_DEVELOPMENT_HOOKS` defaults to OFF. Release builds do not read tuning files

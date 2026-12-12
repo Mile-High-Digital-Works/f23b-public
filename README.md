@@ -4,7 +4,7 @@ A fictional stealth fighter for DCS World, with the native Hornet cockpit, radar
 The v1.6 release adds Retribution support, a kneeboard card and revised gear, flap and speedbrake drag.
 
 The private v1.6.1 candidate includes a flight reference card and an updated [pilot guide](docs/PILOT_GUIDE.html).
-Its helper is re-pinned for DCS 2.9.33.31054.1. Offline checks pass; the rebuilt helper and missile changes await a flight check.
+Its helper is re-pinned for DCS 2.9.33.31054.1. Short airborne checks passed. Takeoff, landing and full handling remain unverified.
 
 Use the supplied private `F-23B-Retribution-08999f366907-Windows.zip` for the save repair. Its matching source is `F-23B-Retribution-08999f366907-source.zip`.
 The published v1.6 companion can quit after a failed or cancelled save. See [campaign setup](docs/CAMPAIGNS.md) before opening an existing campaign.
