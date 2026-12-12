@@ -21,7 +21,10 @@ struct RuntimeState {
     perf::Vec3 world_position{},world_velocity{};
     std::array<double,3> suspension_compression{};
     std::array<std::array<bool,2>,3> held_axis_keys{};
+    std::array<double,2> engine_correction_throttle{};
     double internal_fuel_kg{},keyboard_throttle_rate{};
+    double surface_m{};
+    bool altitude_valid{},surface_valid{},attitude_valid{};
 };
 RuntimeState runtime;
 bool unlimited_fuel{};
@@ -32,6 +35,7 @@ void reset_adapter(bool ground) {
     runtime.body.weight_on_wheels=ground;
     runtime.suspension_compression.fill(ground?.1:0.);
     runtime.input.throttle_left=runtime.input.throttle_right=ground?0:.775;
+    runtime.engine_correction_throttle.fill(runtime.input.throttle_left);
     f23b::flight_core::sdk_pitch_rad=0;
     f23b::flight_core::sdk_damage={};
 }
@@ -44,10 +48,12 @@ template<class Write> void write_control_arguments(std::size_t count,Write write
 }
 }
 void own_ed_fm_set_atmosphere(double altitude,double,double sound,double density,double,double,double,double) {
+    runtime.altitude_valid=std::isfinite(altitude);
     runtime.atmosphere={std::max(0.,finite_or(density,1.225)),std::max(1.,finite_or(sound,340.294)),finite_or(altitude)};
 }
 void own_ed_fm_set_surface(double height,double objects,unsigned,double,double,double) {
-    runtime.body.altitude_agl_m=runtime.atmosphere.altitude_m-std::max(finite_or(height),finite_or(objects));
+    runtime.surface_valid=std::isfinite(height)&&std::isfinite(objects);
+    runtime.surface_m=std::max(height,objects);
 }
 void own_ed_fm_set_current_mass_state(double mass,double x,double y,double z,double ix,double iy,double iz) {
     if(std::isfinite(mass)&&mass>0)runtime.mass.mass_kg=mass;
@@ -63,6 +69,7 @@ void own_ed_fm_set_current_state(double,double,double,double vx,double vy,double
 void own_ed_fm_set_current_state_body_axis(double,double ay,double,double vx,double vy,double vz,
     double wx,double wy,double wz,double,double,double,double p,double r,double q,double,double pitch,double bank,double alpha,double beta) {
     auto& b=runtime.body;
+    runtime.attitude_valid=std::isfinite(alpha)&&std::isfinite(beta)&&std::isfinite(pitch)&&std::isfinite(bank);
     b.velocity_body_m_s={vx,vy,vz};b.wind_body_m_s={wx,wy,wz};b.angular_rate_rad_s={p,r,q};
     b.angle_of_attack_rad=finite_or(alpha);b.sideslip_rad=finite_or(beta);b.roll_rad=finite_or(bank);
     f23b::flight_core::sdk_pitch_rad=finite_or(pitch);
@@ -104,6 +111,11 @@ void own_ed_fm_set_command(int command,float value) {
     else if(command==75)i.wheel_brake=false;
 }
 void own_ed_fm_simulate(double dt) {
+    // Pair this step's SDK samples here. The surface can arrive before the atmosphere.
+    const double height=runtime.atmosphere.altitude_m-runtime.surface_m;
+    runtime.body.altitude_agl_m=runtime.altitude_valid&&runtime.surface_valid&&runtime.attitude_valid
+        ?finite_or(height):0.;
+    runtime.altitude_valid=runtime.surface_valid=runtime.attitude_valid=false;
     if(!std::isfinite(dt)||dt<0){runtime.output={};return;}
     const int steps=std::max(1,static_cast<int>(std::ceil(std::min(dt,1.)/.02)));
     const double h=std::min(dt,1.)/steps;

@@ -6,6 +6,51 @@
 #include <stdexcept>
 using namespace f23b::flight_core;
 void check(bool condition,const char* text){if(!condition)throw std::runtime_error(text);}
+void check_recovery_path(const Parameters& p) {
+    constexpr double rad=3.141592653589793/180.;
+    State s;
+    s.inertia={31087,240989,168771};s.mass=19300;s.density=sea_level_density;s.sound=340.294;
+    s.normal_g=1.4;s.pitch=31*rad;s.alpha=38*rad;
+    const auto set_speed=[&](double kias,double tailwind=0.) {
+        const Vec3 direction{std::cos(s.alpha),-std::sin(s.alpha),0};
+        s.velocity_body=direction*(kias/knots_per_m_s);
+        s.wind_body=direction*(tailwind/knots_per_m_s);
+    };
+    set_speed(120);
+    // The nose is above the entry pitch, but the path has already descended to -7 degrees.
+    Input pull;pull.pitch=.05;
+    const auto released=evaluate(p,s,pull);
+    s.recovery_active=recovery_switch(false,p,s);
+    const auto first=evaluate(p,s,pull);
+    s.recovery_active=recovery_switch(s.recovery_active,p,s);
+    const auto second=evaluate(p,s,pull);
+    std::cout<<"Recovery at -7 deg, pitch moments (N m) "<<first.moment.z<<" / "<<second.moment.z<<std::endl;
+    check(released.valid&&released.load_command>1.&&first.moment.z==released.moment.z&&second.moment.z==released.moment.z,
+          "recovery must not alternate pitch commands below the release path");
+    // Use the computed angle to test equality independently of trig rounding.
+    auto boundary=p;
+    boundary.recovery_path_rad=flight_path_angle(s);
+    check(!recovery_switch(false,boundary,s)&&!recovery_switch(true,boundary,s),"release wins at the path target");
+    bool active=false;
+    for(double offset : {.001,-.001,-.001,.001,.001,-.001}) {
+        s.alpha=s.pitch-p.recovery_path_rad-offset*rad;
+        set_speed(120);
+        active=recovery_switch(active,p,s);
+        check(active==(offset>0),"recovery follows each crossing of the target path");
+    }
+    s.alpha=12*rad;
+    // A headwind makes the airspeed higher than the body speed. Reverse for a tailwind.
+    set_speed(250,-20);
+    check(!recovery_switch(false,p,s)&&recovery_switch(true,p,s),"headwind respects recovery speed hysteresis");
+    set_speed(270,20);
+    check(recovery_switch(false,p,s),"tailwind permits recovery below 260 KIAS");
+    set_speed(260.01);check(!recovery_switch(false,p,s),"no recovery entry above 260 KIAS");
+    set_speed(259.99);
+    s.pitch=30*rad;check(!recovery_switch(false,p,s),"no recovery entry at 30 degrees");
+    s.pitch=30.01*rad;check(recovery_switch(false,p,s),"recovery entry above 30 degrees below 260 KIAS");
+    set_speed(299.99);check(recovery_switch(true,p,s),"recovery holds below 300 KIAS");
+    set_speed(300.01);check(!recovery_switch(true,p,s),"recovery releases above 300 KIAS");
+}
 int main() {
     const auto defaults=fitted_parameters();auto p=defaults;std::vector<std::string> log;
     check(!tuning::load("__no_such_f23b_tuning_directory__/F23B-tuning.json",p,log),"absent file");
@@ -42,6 +87,7 @@ int main() {
     zoom.pitch=1.2;zoom.weight_on_wheels=true;check(!recovery_switch(true,p,zoom),"ground inhibits recovery");
     zoom.weight_on_wheels=false;
     zoom.pitch=1.2;check(recovery_switch(false,defaults,zoom),"default core starts recovery with no preset");
+    check_recovery_path(defaults);
     p=defaults;log.clear();check(tuning::apply(R"({"preset":"candidate-2"})",p,log),"candidate-2 comparison preset");
     check(!recovery_switch(true,p,zoom)&&!recovery_switch(false,p,zoom),"candidate-2 preset has no recovery controller");
     const double limit=50*3.141592653589793/180;

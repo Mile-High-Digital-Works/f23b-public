@@ -11,6 +11,10 @@ namespace core=f23b::flight_core;
 namespace {
 core::Vec3 vector(Vec3 v) { return {v.x,v.y,v.z}; }
 Vec3 vector(core::Vec3 v) { return {v.x,v.y,v.z}; }
+double smoothstep(double fraction) {
+    const double x=std::clamp(fraction,0.,1.);
+    return x*x*(3.-2.*x);
+}
 }
 void Model::reset() noexcept {
     output_={};
@@ -28,6 +32,7 @@ Output Model::step(double dt,const Atmosphere& air,const MassState& mass,
         air.speed_of_sound_m_s,mass.mass_kg,body.angle_of_attack_rad,body.sideslip_rad,
         core::sdk_pitch_rad,body.roll_rad,body.normal_load_g,body.weight_on_wheels};
     s.damage=core::sdk_damage;
+    s.altitude_agl_m=body.altitude_agl_m;
     low_speed_recovery_=core::recovery_switch(low_speed_recovery_,parameters,s);
     s.recovery_active=low_speed_recovery_;
     core::Input u{input.pitch,input.roll,input.yaw,input.speedbrake,
@@ -56,10 +61,20 @@ Output Model::step(double dt,const Atmosphere& air,const MassState& mass,
     surfaces_.advance(parameters,s,u,result,speed,dt);
     auto& c=output_.controls;
     c.pitch_command=surfaces_.pitch;c.roll_command=surfaces_.roll;c.yaw_command=surfaces_.yaw;
-    c.angle_of_attack_limit_deg=core::sample(parameters.alpha_limit,output_.mach)*180/3.141592653589793;
-    c.roll_rate_limit_rad_s=core::sample(parameters.roll_limit,output_.indicated_airspeed_m_s*core::knots_per_m_s);
-    c.alpha_limiter_active=s.alpha>=core::sample(parameters.alpha_limit,output_.mach);
+    const double alpha_limit=core::sample(parameters.alpha_limit,output_.mach);
+    const double kias=output_.indicated_airspeed_m_s*core::knots_per_m_s;
+    c.angle_of_attack_limit_deg=alpha_limit*180/3.141592653589793;
+    c.roll_rate_limit_rad_s=core::sample(parameters.roll_limit,kias);
+    c.alpha_limiter_active=s.alpha>=alpha_limit;
     c.g_limiter_active=s.normal_g>parameters.n_max||s.normal_g<parameters.n_min;
+    // Head feedback only. Ease in across the high-incidence control range.
+    // Fade below approach speed so a weak airflow cannot give a full cue.
+    const double onset=parameters.roll_alpha_start_rad;
+    if(!s.weight_on_wheels && result.dynamic_pressure>0 && alpha_limit>onset) {
+        constexpr double peak_amplitude=.06,full_flow_kias=150.;
+        output_.shake_amplitude=peak_amplitude*smoothstep((std::abs(s.alpha)-onset)/(alpha_limit-onset))
+            *smoothstep(kias/full_flow_kias);
+    }
     return output_;
 }
 }

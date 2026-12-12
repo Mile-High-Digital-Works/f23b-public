@@ -29,6 +29,16 @@ inline double native_engine_gain(double related_rpm) {
 }
 // Axis -0.55 in the recorded MIL-power setting maps to 0.775 in the adapter.
 inline constexpr double maximum_dry_throttle = .775;
+// Only limit the lever used by the two project corrections. Native thrust,
+// fan speed and fuel flow still enter unfiltered on the current frame.
+// In run-env-15k the native flow halved about .22 s after the dry chop.
+// Use that interval for half the dry travel, in either direction.
+inline double correction_throttle(double previous,double command,double dt) {
+    if(!std::isfinite(command)||!std::isfinite(dt)||dt<=0.)return previous;
+    constexpr double travel_per_second=maximum_dry_throttle/(2.*.22);
+    const double step=travel_per_second*dt;
+    return std::clamp(std::clamp(command,0.,1.),previous-step,previous+step);
+}
 inline double development_engine_gain(double related_rpm,double mach,double throttle,const DryThrustSettings& settings) {
     const double original=native_engine_gain(related_rpm);
     if (!settings.enabled || !std::isfinite(mach) || mach <= settings.start_mach) return original;

@@ -89,6 +89,7 @@ struct State {
     bool weight_on_wheels{};
     bool recovery_active{};
     Damage damage{};
+    double altitude_agl_m{}; // Aircraft reference height. Zero means no usable clearance.
 };
 struct FlapTravel {
     double left{},right{};
@@ -152,8 +153,11 @@ inline bool recovery_switch(bool previous,const Parameters& p,const State& s) {
     if(p.recovery_kias<=0||s.weight_on_wheels)return false;
     const auto v=s.velocity_body-s.wind_body;
     const double kias=std::sqrt(dot(v,v))*knots_per_m_s*std::sqrt(std::max(0.,s.density)/sea_level_density);
-    if(previous)return kias<p.recovery_kias+40&&flight_path_angle(s)>p.recovery_path_rad;
-    return kias<p.recovery_kias&&s.pitch>p.recovery_pitch_rad;
+    // At high incidence the nose can still be up after the path reaches
+    // its target. Apply the same path gate on entry and while active.
+    const bool eligible=previous ? kias<p.recovery_kias+40
+                                 : kias<p.recovery_kias&&s.pitch>p.recovery_pitch_rad;
+    return eligible&&flight_path_angle(s)>p.recovery_path_rad;
 }
 // A full roll or pedal input at high alpha builds sideslip faster than the
 // weaker yaw control can remove it. Scale the pilot command toward the limit.
@@ -181,6 +185,29 @@ inline double lift_coefficient(const Parameters& p,double mach,double alpha,doub
     lift*=std::clamp(1-p.post_stall_decrease_per_rad*excess,.1,1.);
     return std::copysign(lift,raw);
 }
+// Stage 61 exterior bounds give a 43.27 ft span and a wing plane about 2.81 ft
+// below the aircraft reference at zero pitch. Use the centre of that plane.
+// Project limits for the approach replay. Retain the original contact region
+// below 10 ft and blend to the first supported flare height at 16 ft.
+inline double ground_drag_relief(const State& s,double mach) {
+    constexpr double foot=.3048,span=13.189,wing_offset=.856;
+    if(s.weight_on_wheels || !std::isfinite(s.altitude_agl_m) || s.altitude_agl_m<=10*foot
+       || s.altitude_agl_m>=span+wing_offset || mach>=.4) return 0;
+    const auto ramp=[](double x) {
+        const double t=std::clamp(x,0.,1.);
+        return t*t*(3-2*t);
+    };
+    constexpr double deg=3.141592653589793/180;
+    const double wing_height=s.altitude_agl_m-wing_offset*std::cos(s.pitch)*std::cos(s.bank);
+    const double height=ramp((s.altitude_agl_m-10*foot)/(6*foot))*
+        ramp((span-wing_height)/(span-(16*foot-wing_offset)));
+    // Reduce only the lift-dependent term. Fade out before high speed,
+    // deep incidence, steep bank or a large sideslip.
+    const double pose=ramp(s.alpha/(5*deg))*ramp((20*deg-std::abs(s.alpha))/(5*deg))*
+        ramp((20*deg-std::abs(s.pitch))/(5*deg))*ramp((15*deg-std::abs(s.bank))/(10*deg))*
+        ramp((10*deg-std::abs(s.beta))/(5*deg));
+    return .05*height*pose*ramp((.4-mach)/.1);
+}
 inline Output evaluate(const Parameters& p,const State& s,const Input& u) {
     Output o;
     if(!valid_parameters(p)||!finite(s.velocity_body)||!finite(s.wind_body)||!finite(s.angular_rate)||!finite(s.inertia)
@@ -198,7 +225,7 @@ inline Output evaluate(const Parameters& p,const State& s,const Input& u) {
     const double mach=speed/s.sound;
     const double left_flap=std::clamp(u.flap.left,0.,1.),right_flap=std::clamp(u.flap.right,0.,1.);
     const double left_cl=lift_coefficient(p,mach,s.alpha,left_flap);
-    const double induced=sample(p.induced_k,mach);
+    const double induced=sample(p.induced_k,mach)*(1-ground_drag_relief(s,mach));
     const double half_load=.5*pressure*p.area_m2;
     const double left_wing=Damage::wing(s.damage.left),right_wing=Damage::wing(s.damage.right);
     const double wing_authority=.5*(left_wing+right_wing),fin_authority=s.damage.fin();

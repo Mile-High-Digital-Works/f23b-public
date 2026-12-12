@@ -145,4 +145,47 @@ int main() {
             require(std::abs(args[12]-(brake_up*brake-.5*(1.-brake)*left_flap))<1e-6);
         }
     }
+
+    // Exercise the actual airborne model and the selected head-shake callback.
+    own_ed_fm_hot_start_in_air();
+    const auto buffet=[&](double alpha_deg,double knots) {
+        const double alpha=alpha_deg*degree;
+        const double speed=knots/f23b::flight_core::knots_per_m_s;
+        runtime.body.velocity_body_m_s={speed*std::cos(alpha),-speed*std::sin(alpha),0};
+        runtime.body.angle_of_attack_rad=alpha;
+        own_ed_fm_simulate(.01);
+        return shake();
+    };
+    const double approach=buffet(11.36,150),onset=buffet(20,250),mid=buffet(35,250);
+    const double limit=buffet(50,250),slow=buffet(50,75);
+    std::printf("Airborne shake: approach %.6f, 20/35/50 deg %.6f/%.6f/%.6f, 50 deg at 75 KIAS %.6f\n",
+                approach,onset,mid,limit,slow);
+    if(approach!=0 || onset!=0 || std::abs(mid-.03)>1e-10 || std::abs(limit-.06)>1e-10 ||
+       std::abs(slow-.03)>1e-10) return EXIT_FAILURE;
+    double previous=onset;
+    for(int alpha=21;alpha<=50;++alpha) {
+        const double current=buffet(alpha,250);
+        require(current>previous && current<=.06);
+        require(buffet(-alpha,250)==current);
+        previous=current;
+    }
+    require(buffet(65,250)==limit && buffet(2,600)==0);
+    require(buffet(50,0)==0 && buffet(50,150)==limit);
+    runtime.body.wind_body_m_s=runtime.body.velocity_body_m_s;
+    own_ed_fm_simulate(.01);
+    require(shake()==0);
+    runtime.body.wind_body_m_s={};
+    require(buffet(35,250)==mid);
+    ed_fm_suspension_info contact{};
+    contact.struct_compression=.1;
+    own_ed_fm_suspension_feedback(1,&contact);
+    own_ed_fm_simulate(.01);
+    require(shake()==.8 && runtime.output.shake_amplitude==0);
+    contact.struct_compression=0;
+    own_ed_fm_suspension_feedback(1,&contact);
+    require(buffet(5,175)==0 && buffet(35,250)==mid);
+    own_ed_fm_release();
+    require(shake()==0);
+    own_ed_fm_hot_start_in_air();
+    require(shake()==0);
 }

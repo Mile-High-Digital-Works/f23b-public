@@ -191,8 +191,10 @@ void simulate_native_engines(double dt) {
         const double related_rpm = native_parameter(base + (ED_FM_ENGINE_1_RELATED_RPM - ED_FM_ENGINE_1_RPM));
 #ifdef F23B_INDEPENDENT_CORE
         const double throttle=i==0?runtime.input.throttle_left:runtime.input.throttle_right;
+        auto& correction=runtime.engine_correction_throttle[i];
+        correction=f23b::bridge::correction_throttle(correction,throttle,dt);
         f23b::bridge::add_native_engine(runtime.output,runtime.mass,i,thrust[i],flow[i],related_rpm,
-            runtime.output.mach,f23b::flight_core::runtime_dry_thrust,throttle);
+            runtime.output.mach,f23b::flight_core::runtime_dry_thrust,correction);
 #else
         f23b::bridge::add_native_engine(runtime.output,runtime.mass,i,thrust[i],flow[i],related_rpm);
 #endif

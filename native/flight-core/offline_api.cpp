@@ -5,6 +5,7 @@
 #include "fitted_parameters.hpp"
 #include "tuning.hpp"
 #include "../force-bridge/propulsion.hpp"
+#include <limits>
 using namespace f23b::flight_core;
 #ifdef _WIN32
 #define API extern "C" __declspec(dllexport)
@@ -25,6 +26,10 @@ struct Quaternion {
 };
 static auto parameters=fitted_parameters();
 static Damage probe_damage{};
+// Only an explicit flat runway makes card altitude a ground reference.
+// Pass NaN to return to free air. Recorded-state rows have no terrain field.
+static double runway_elevation_m=std::numeric_limits<double>::quiet_NaN();
+API void set_runway_elevation(double metres) {runway_elevation_m=metres;}
 API void set_damage(int cell,double integrity) {probe_damage.set(cell,integrity);}
 API void reset_damage() {probe_damage={};}
 API int configure_tuning_json(const char* text) {
@@ -79,6 +84,7 @@ void card_step_impl(double* y,const double* e,const double* u,FlapTravel flaps,d
         Quaternion rotation{y[0],y[1],y[2],y[3]};
         Vec3 velocity{y[4],y[5],y[6]},omega{y[7],y[8],y[9]};
         State s;s.velocity_body=rotation.inverse().turn(velocity);
+        if(std::isfinite(runway_elevation_m))s.altitude_agl_m=y[10]-runway_elevation_m;
         s.wind_body=rotation.inverse().turn({e[7],e[8],e[9]});
         s.angular_rate=omega;s.inertia={e[4],e[5],e[6]};s.density=e[0];s.sound=e[1];s.mass=e[2];
         auto air=s.velocity_body-s.wind_body;const double v=std::sqrt(dot(air,air));

@@ -26,7 +26,10 @@ double native_value(unsigned index) {
     default: return 0.;
     }
 }
-double native_fuel_value() { return 1000.; }
+double fuel_remaining=1000.;
+double native_fuel_value() { return fuel_remaining; }
+void native_fuel_delta(double amount) { fuel_remaining+=amount; }
+void native_unlimited(bool) {}
 double steady_engine_value(unsigned index) {
     switch (index) {
     case ED_FM_ENGINE_1_THRUST: case ED_FM_ENGINE_2_THRUST: return 10000.;
@@ -105,7 +108,59 @@ void check_keyboard_reversals() {
         }
     }
 }
+void check_ground_effect() {
+    own_ed_fm_hot_start_in_air();
+    constexpr double ft=.3048,deg=3.141592653589793/180,alpha=11*deg;
+    constexpr double speed=150/core::knots_per_m_s;
+    const double nan=std::numeric_limits<double>::quiet_NaN();
+    runtime.input.gear_extension=1;
+    runtime.input.flap_extension=2./3;
+    const auto run=[&](double altitude,double terrain,double objects,bool reversed=false,double bank=0.) {
+        const auto air=[&]{own_ed_fm_set_atmosphere(altitude,288,340,1.225,101325,0,0,0);};
+        if(!reversed)air();
+        own_ed_fm_set_surface(terrain,objects,0,0,1,0);
+        if(reversed)air();
+        own_ed_fm_set_current_state_body_axis(0,0,0,speed*std::cos(alpha),-speed*std::sin(alpha),0,
+            0,0,0,0,0,0,0,0,0,0,8*deg,bank,alpha,0);
+        own_ed_fm_simulate(.006);
+        return runtime.output;
+    };
+    const auto high=run(15000*ft,0,0);
+    const auto drag=high.drag_coefficient;
+    check(drag>0 && run(35000*ft,0,0).drag_coefficient==drag,"no ground effect at altitude");
+    const auto low=run(16*ft,0,0);
+    const auto p=fitted_parameters();
+    const double induced=core::sample(p.induced_k,high.mach)*high.lift_coefficient*high.lift_coefficient;
+    check(low.lift_coefficient==high.lift_coefficient && low.moment_n_m.z==high.moment_n_m.z
+          && low.drag_coefficient>0 && drag-low.drag_coefficient>.049*induced
+          && drag-low.drag_coefficient<=.05*induced,"flare reduces only bounded induced drag");
+    check(std::abs(run(700+16*ft,690,700,true).drag_coefficient-low.drag_coefficient)<1e-12,
+          "pair terrain, object and atmosphere samples in either order");
+    own_ed_fm_simulate(.006);
+    check(runtime.output.drag_coefficient==drag,"no stale surface across steps");
+    for(double h : {nan,std::numeric_limits<double>::infinity(),-1.,0.,10*ft,47*ft})
+        check(run(h,0,0).drag_coefficient==drag,"invalid, contact and out-of-range heights preserve free air");
+    check(run(16*ft,nan,0).drag_coefficient==drag && run(16*ft,0,nan).drag_coefficient==drag
+          && run(16*ft,0,0,false,nan).drag_coefficient==drag
+          && run(16*ft,0,0,false,30*deg).drag_coefficient==drag,"invalid inputs and steep bank suppress relief");
+    double last=drag;
+    for(int i=470;i>=100;--i) {
+        const auto d=run(i*.1*ft,0,0).drag_coefficient;
+        check(d<=drag && d>=drag-.05*induced && std::abs(d-last)<.0013*induced,
+              "smooth drag through flare and contact taper");
+        check(i>=160 ? d<=last : d>=last,"single maximum close to the flare endpoint");
+        last=d;
+    }
+    ed_fm_suspension_info contact{};
+    contact.struct_compression=.03;
+    own_ed_fm_suspension_feedback(1,&contact);
+    check(run(16*ft,0,0).drag_coefficient==drag,"contact retains the ground model");
+    std::cout<<std::setprecision(12)<<"150 KIAS flare Cd "<<drag<<" to "<<low.drag_coefficient
+        <<", CL "<<low.lift_coefficient<<", induced relief % "<<100*(drag-low.drag_coefficient)/induced<<'\n';
+    own_ed_fm_hot_start_in_air();
+}
 int main() {
+    check_ground_effect();
     check_keyboard_throttle();
     check_keyboard_reversals();
     static_assert(std::is_same_v<decltype(&own_ed_fm_set_current_state),PFN_CURRENT_STATE>);
@@ -441,26 +496,57 @@ int main() {
           "a new flight starts without a previous flight's split");
     // Isolate the bridge's correction by keeping native thrust and spool fixed.
     f23b_select_callback("ed_fm_get_param", reinterpret_cast<FARPROC>(&steady_engine_value));
+    f23b_select_callback("ed_fm_refueling_add_fuel",reinterpret_cast<FARPROC>(&native_fuel_delta));
+    const auto unlimited=reinterpret_cast<void(*)(bool)>(f23b_select_callback(
+        "ed_fm_unlimited_fuel",reinterpret_cast<FARPROC>(&native_unlimited)));
     f23b::flight_core::runtime_dry_thrust = {};
     runtime.atmosphere = {.4, 300., 10668.};
     runtime.body.velocity_body_m_s = {600., 0., 0.};
     runtime.body.wind_body_m_s = {};
     command(2006, -.55f); // Right engine at maximum dry power throughout.
-    const auto left_thrust = [&](float axis) {
+    const auto left_thrust = [&](float axis,int frames=1) {
         command(2005, axis);
-        simulate(.01);
+        for(int frame=0;frame<frames;++frame) {
+            const double before=fuel_remaining;
+            simulate(.01);
+            const double applied=runtime.output.engines[0].thrust_n;
+            const double supplement=unlimited_fuel?0.:std::max(0.,.6*applied/10000.-1.);
+            check(std::abs(fuel_remaining-std::max(0.,before-.01*supplement))<1.e-10 &&
+                  runtime.internal_fuel_kg==fuel_remaining,"charge only the current applied gain, once per frame");
+        }
         return runtime.output.engines[0].thrust_n;
     };
     const double dry = left_thrust(-.55f);
     const double just_past_dry = left_thrust(-.550004f);
-    const double half = left_thrust(-.775f);
-    const double full = left_thrust(-1.f);
+    const double first = left_thrust(-1.f);
+    const double full = left_thrust(-1.f,50);
+    const double reduced = left_thrust(-.55f);
+    const double half = left_thrust(-.775f,50);
+    std::cout<<"Mach 2 left engine at 10 ms, dry to full and full to dry (N) "<<first<<" "<<reduced<<std::endl;
+    check(dry<first && first<half && half<reduced && reduced<full,"snap commands must traverse the detent blend");
     check(std::abs(just_past_dry - dry) < .1, "small detent crossing must not select full augmented gain");
     check(std::abs(half - (dry + full) / 2.) < .01, "half augmented travel must select intermediate thrust");
     check(std::abs(full - 20000.) < .01 && std::abs(dry - 10000.*f23b::DryThrustSettings{}.end_gain) < .01,
           "maximum dry and full afterburner gains");
     check(std::abs(runtime.output.engines[1].thrust_n - dry) < .01, "one throttle must not move the other engine");
-    check(std::abs(left_thrust(-.55f) - dry) < .01, "throttle returns to dry without hysteresis");
+    check(std::abs(left_thrust(-.55f,50) - dry) < .01, "throttle returns to dry without hysteresis");
+    const double partial=left_thrust(0.f,50);
+    const double chopping=left_thrust(1.f);
+    const double chopped=left_thrust(1.f,50);
+    check(partial>chopping && chopping>chopped,
+          "a partial dry chop must pass through intermediate thrust");
+    unlimited(true);
+    const double prior=fuel_remaining;
+    left_thrust(-1.f,100);
+    check(fuel_remaining==prior,"unlimited fuel skips the supplement");
+    unlimited(false);
+    fuel_remaining=.0005;
+    left_thrust(-1.f);
+    check(fuel_remaining==0.,"the last frame cannot overdraw the tank");
+    start();
+    runtime.atmosphere = {.4, 300., 10668.};
+    runtime.body.velocity_body_m_s = {600., 0., 0.};
+    check(std::abs(left_thrust(-.55f)-dry)<.01,"air start clears prior engine correction");
     SetEnvironmentVariableW(L"F23B_SAVED_GAMES",nullptr);
     std::filesystem::remove_all(profile);
     std::cout<<"NATIVE SPEEDBRAKE PASS: deployment, automatic retraction, input forwarding, invalid samples and reset\n";

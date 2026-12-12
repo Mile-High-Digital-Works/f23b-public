@@ -72,6 +72,56 @@ void check_approach_flaps(const Parameters& p) {
                 "a missing wing cannot generate force from its flap");
     }
 }
+void check_lift_and_drag(const Parameters& p) {
+    constexpr double rad=3.141592653589793/180.;
+    // Step 6 SDK points in increasing incidence order. The largest absolute
+    // residual for these five points was 0.05242 in the recorded fit.
+    for(const auto& row : std::array<std::array<double,3>,5>{{
+        {.47981470,4.535494, .328950},{.43293096,33.450462,2.154130},
+        {.32859008,37.112325,2.077605},{.26178644,41.994072,1.988422},
+        {.21190587,45.612970,1.865727}}}) {
+        require(near(lift_coefficient(p,row[0],row[1]*rad,0.),row[2],.0525),
+                "high lift stays within recorded Step 6 residuals");
+    }
+    const auto check_knot=[&](double mach) {
+        const double zero=sample(p.alpha0,mach),cap=sample(p.clmax,mach),slope=sample(p.cla,mach);
+        const double onset=p.lift_break_fraction*cap/slope;
+        const double k=sample(p.induced_k,mach);
+        require(k>=0 && k<=2,"default induced factor within Step 2 fit bounds");
+        for(double sign : {-1.,1.}) {
+            constexpr double h=1e-7;
+            const double a=zero+sign*onset;
+            const double gradient=(lift_coefficient(p,mach,a+h,0.)-lift_coefficient(p,mach,a-h,0.))/(2*h);
+            require(near(gradient,slope,1e-6),"continuous lift slope at saturation onset");
+            for(double angle : {8.,20.,30.,50.}) {
+                const double alpha=zero+sign*angle*rad;
+                const double cl=lift_coefficient(p,mach,alpha,0.);
+                require(near(lift_coefficient(p,mach-1e-10,alpha,0.),lift_coefficient(p,mach+1e-10,alpha,0.)),
+                        "continuous lift through table knot");
+                require(sign*cl>0 && std::abs(cl)<=cap && near(cl,-lift_coefficient(p,mach,2*zero-alpha,0.)),
+                        "clean lift signed and bounded either side of zero lift");
+                for(double sigma : {p.cd0_scale_dense_sigma,p.cd0_scale_thin_sigma}) {
+                    auto s=state();
+                    s.alpha=s.pitch=alpha;s.beta=s.bank=0.;s.density=sigma*sea_level_density;
+                    const auto cd=[&](double m) {
+                        s.velocity_body=Vec3{std::cos(alpha),-std::sin(alpha),0}*(m*s.sound);
+                        const auto o=evaluate(p,s,{});
+                        require(o.valid && o.drag>0 && dot(o.force,s.velocity_body)<0,
+                                "clean drag removes energy");
+                        return o.drag/(o.dynamic_pressure*p.area_m2);
+                    };
+                    const double profile=sample(p.cd0,mach)*cd0_scale(p,mach,s.density);
+                    const double separated=high_alpha_drag_coefficient(p,mach,alpha);
+                    require(near(cd(mach),profile+separated+k*cl*cl),"induced drag uses signed lift squared");
+                    require(near(cd(mach-1e-10),cd(mach+1e-10)),"continuous drag through table knot");
+                }
+            }
+        }
+    };
+    for(double m:p.clmax.x)check_knot(m);
+    for(double m:p.cd0.x)check_knot(m);
+    for(double m:p.cd0_scale_dense.x)check_knot(m);
+}
 int main() {
     auto p=fixture();auto s=state();Input u{.2,.4,.6,0,0,0};
     auto separated=p;separated.high_alpha_drag=1.5;
@@ -125,6 +175,7 @@ int main() {
     auto fitted=fitted_parameters();
     require(valid_parameters(fitted),"final candidate parameters valid");
     check_approach_flaps(fitted);
+    check_lift_and_drag(fitted);
     if(fitted.alpha_guard_gain>0) {
         for(double speed:{35.,60.,100.}) for(double alpha:{.90,1.05}) {
             auto high=state();high.alpha=alpha;high.pitch=.2;high.bank=0;high.beta=0;

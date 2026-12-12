@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "../flight-core/bridge_model.hpp"
+#include "../flight-core/bridge_context.hpp"
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -7,7 +8,57 @@ using namespace f23b::performance;
 void require(bool ok, const char* message) {
     if (!ok) { std::fprintf(stderr, "%s\n", message); std::abort(); }
 }
+void check_approach_wind() {
+    namespace core=f23b::flight_core;
+    constexpr double rad=3.141592653589793/180.;
+    const double saved_pitch=core::sdk_pitch_rad;
+    core::sdk_pitch_rad=8.36*rad;
+    BodyState b;
+    b.altitude_agl_m=304.8;
+    b.angle_of_attack_rad=11.36*rad;
+    PilotInput u;
+    u.gear_extension=1.;u.flap_extension=1.;
+    for(double kias : {140.,150.,160.}) {
+        const double speed=kias/core::knots_per_m_s;
+        const double wind=15./core::knots_per_m_s;
+        const double forward=std::sqrt(speed*speed-wind*wind);
+        b.velocity_body_m_s={forward*std::cos(b.angle_of_attack_rad),-forward*std::sin(b.angle_of_attack_rad),0};
+        double side{},yaw{};
+        for(double sign : {1.,-1.}) {
+            b.wind_body_m_s.z=sign*wind;
+            b.sideslip_rad=std::asin(-sign*wind/speed);
+            const auto cross=Model{}.step(.01,{},{},b,u);
+            require(std::abs(cross.indicated_airspeed_m_s-speed)<1e-10,"crosswind airspeed");
+            require(sign*cross.force_n.z>0 && sign*cross.moment_n_m.y>0,"approach wind must oppose sideslip");
+            side+=cross.force_n.z;yaw+=cross.moment_n_m.y;
+            // Match the air vector in still air by changing lateral ground speed.
+            auto drift=b;
+            drift.velocity_body_m_s.z=-b.wind_body_m_s.z;
+            drift.wind_body_m_s={};
+            const auto calm=Model{}.step(.01,{},{},drift,u);
+            require(cross.dynamic_pressure_pa==calm.dynamic_pressure_pa && cross.force_n.z==calm.force_n.z &&
+                    cross.moment_n_m.y==calm.moment_n_m.y,"equal relative wind must give equal side response");
+            for(double amount : {-.05,-.01,.01,.05}) {
+                auto correction=u;
+                correction.yaw=amount;
+                const auto pedal=Model{}.step(.01,{},{},b,correction);
+                require(amount*(pedal.moment_n_m.y-cross.moment_n_m.y)>0,"small pedal correction lost in wind");
+                correction.yaw=0.;correction.roll=amount;
+                const auto stick=Model{}.step(.01,{},{},b,correction);
+                require(amount*stick.moment_n_m.x>0,"small roll correction lost in wind");
+            }
+            b.weight_on_wheels=true;
+            const auto ground=Model{}.step(.01,{},{},b,u);
+            require(ground.moment_n_m.y==0. && ground.force_n.z==cross.force_n.z,
+                    "ground contact must remove yaw assistance and keep the wind force");
+            b.weight_on_wheels=false;
+        }
+        require(std::abs(side)<1e-8 && std::abs(yaw)<1e-8,"opposite approach winds must mirror");
+    }
+    core::sdk_pitch_rad=saved_pitch;
+}
 int main() {
+    check_approach_wind();
     Atmosphere air;
     MassState mass;
     PilotInput input;
@@ -54,8 +105,9 @@ int main() {
     for (int i=0; i<100; ++i) {
         auto a=takeoff.step(.01,air,mass,body,input);
         auto b=airborne.step(.01,air,mass,body,input);
-        if (i>50) require(std::abs(a.moment_n_m.y-b.moment_n_m.y)<1e-6,
-            "airborne handling does not recover");
+        const double blend=std::min(1.,(i+1)*.01/.5);
+        const double expected=ground.moment_n_m.y+blend*(b.moment_n_m.y-ground.moment_n_m.y);
+        require(std::abs(a.moment_n_m.y-expected)<1e-6,"yaw must blend over half a second");
     }
     body.weight_on_wheels = true;
     body.velocity_body_m_s = {};

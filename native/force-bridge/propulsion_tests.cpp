@@ -99,6 +99,52 @@ int main() {
     near(bridge::development_engine_gain(.9,1.2221,.775,defaults),2.);
     near(bridge::development_engine_gain(.9,2.,std::numeric_limits<double>::infinity(),defaults),defaults.end_gain);
 
+    // A slow lever move tracks exactly. A reversal changes direction immediately.
+    const double mil=bridge::maximum_dry_throttle;
+    near(bridge::correction_throttle(mil,mil+.002,.01),mil+.002);
+    near(bridge::correction_throttle(mil,0.,.22),mil*.5);
+    near(bridge::correction_throttle(mil,1.,.22),1.);
+    const double rising=bridge::correction_throttle(mil,1.,.01);
+    near(bridge::correction_throttle(rising,0.,.01),mil);
+    for(double dt:{0.,-1.,std::numeric_limits<double>::quiet_NaN(),std::numeric_limits<double>::infinity()})
+        near(bridge::correction_throttle(mil,1.,dt),mil);
+    near(bridge::correction_throttle(mil,std::numeric_limits<double>::quiet_NaN(),.01),mil);
+    for(double target:{0.,.2,.5,.774,.775,.8875,1.}) {
+        for(double start:{0.,mil,1.}) {
+            for(int steps:{1,5,10,20,50}) {
+                double position=start;
+                for(int i=0;i<steps;++i)
+                    position=bridge::correction_throttle(position,target,.1/steps);
+                near(position,bridge::correction_throttle(start,target,.1));
+                near(bridge::correction_throttle(position,target,.5),target);
+            }
+        }
+    }
+
+    // Hold a partial dry setting while crossing the Mach blend. Neither
+    // throttle motion nor the native sample itself receives a second lag.
+    for(double mach:{1.2,1.225,1.25,1.275,1.3,2.}) {
+        double position=mil;
+        double last=1.e9;
+        for(int i=0;i<50;++i) {
+            position=bridge::correction_throttle(position,.5,.01);
+            performance::Output frame;
+            bridge::add_native_engine(frame,mass,0,10000.,.1,.9,mach,defaults,position);
+            if(frame.force_n.x>last)std::abort();
+            last=frame.force_n.x;
+        }
+        near(position,.5);
+        near(last,10000.*bridge::development_engine_gain(.9,mach,.5,defaults)
+            *bridge::supersonic_idle_factor(mach,.5,defaults));
+    }
+    // Native motion during a snap must be visible on that same frame.
+    performance::Output current;
+    bridge::add_native_engine(current,mass,0,4000.,.6,.9,2.,defaults,rising);
+    bridge::add_native_engine(current,mass,1,10000.,0.,.9,2.,defaults,rising);
+    near(current.force_n.x,4000.*bridge::development_engine_gain(.9,2.,rising,defaults));
+    near(current.engines[1].thrust_n,0.);
+    near(current.fuel_flow_kg_s,.6);
+
     // Requested idle checks use the real force/moment/fuel output path.
     for(double mach:{0.,.9,1.2,1.25,1.3,1.6,2.,2.47})
         for(double throttle:{0.,.2,.5,.774,.775,.9,1.})
