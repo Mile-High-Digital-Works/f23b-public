@@ -68,12 +68,17 @@ Run **Install / Repair** again to restore the supplied file.
 
 Use **Verify Install** to check your selected profile against the known release files and compare your DCS binaries with the helper requirements. Select **Copy Results** to share the read-only report.
 
-Select **Campaign Setup** for Retribution instructions. With a manual install, open [Campaign Setup](docs/CAMPAIGNS.md) in `F-23B-docs/docs`. Download the optional Retribution companion from the same release as the aircraft.
+Select **Campaign Setup** for Retribution instructions. With a manual install, open [Campaign Setup](docs/CAMPAIGNS.md) in `F-23B-docs/docs`. The companion is optional.
+
+Use the supplied private `F-23B-Retribution-08999f366907-Windows.zip` for the save repair. Its matching source is `F-23B-Retribution-08999f366907-source.zip`.
+See `CAMPAIGN-SETUP.md` in the companion folder for recovery steps.
+The [published v1.6 companion](https://github.com/Mile-High-Digital-Works/f23b-public/releases/download/v1.6/F-23B-v1.6-Retribution-Windows.zip) remains available with [its original source](https://github.com/Mile-High-Digital-Works/f23b-public/releases/download/v1.6/F-23B-v1.6-Retribution-source.zip).
+The published v1.6 companion can quit after a failed or cancelled save. Keep a separate backup.
 
 ## Switching methods
 
 Setup adopts an unchanged manual install when its complete file set matches a known release.
-Known earlier releases are September 29, October 1, October 3, v1.4, and v1.5. The current package is also recognized.
+Setup recognizes the September 29, October 1 and October 3 releases, v1.4, v1.5, v1.5.1, v1.5.2, v1.6 and the current package.
 If files differ, setup preserves them and displays one instruction:
 
 > Move the existing F-23B aircraft, supplied liveries, docs and quick-reference card to a backup location, then run setup again.
@@ -84,7 +89,7 @@ Development directory links are not supported by setup.
 
 ## DCS updates
 
-Both methods allow installation on other DCS builds. The ZIP has no installation-time version check.
+Reinstalling the same files cannot restore compatibility on 2.9.33.31054.1. Both methods allow installation on other DCS builds. The ZIP has no installation-time version check.
 Use **Verify Install** in Setup to check compatibility. The aircraft records connection failures in `dcs.log` under `F23B_RADAR`.
 Radar missile launches, including stock AIM-120C, are blocked while the connection is off.
 MALICE, Block II, project HARM operation, radar upgrades and the 640 NM SA scale are also unavailable.
@@ -96,7 +101,8 @@ DCS 2.9.29.27468 users can retain the [September 29 release](https://github.com/
 
 Start DCS and select an **F-23B Quick Start** mission. It uses the Langley livery.
 Move MALICE from station 3 to station 2 in older missions.
-Your Hornet controls apply. Read the [pilot guide](https://github.com/Mile-High-Digital-Works/f23b-public/blob/main/docs/PILOT_GUIDE.md).
+Check your Hornet bindings under **Controls → F-23B**. Use **Kneeboard On/Off** to view the card.
+Open the bundled [pilot guide](docs/PILOT_GUIDE.html) for this candidate. [Published v1.6 guide](https://github.com/Mile-High-Digital-Works/f23b-public/releases/download/v1.6/F-23B-v1.6-Pilot-Guide.html).
 Choose any supplied `F-23B |` livery in the mission editor or rearming menu.
 
 **Windows warns about the unsigned installer:** use the ZIP.

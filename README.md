@@ -3,7 +3,11 @@
 A fictional stealth fighter for DCS World, with the native Hornet cockpit, radar, datalink and SA page.
 The v1.6 release adds Retribution support, a kneeboard card and revised gear, flap and speedbrake drag.
 
-The v1.6.1 candidate updates handling and exterior animation. The helper stays off on DCS 2.9.33.31054.1.
+The private v1.6.1 candidate includes a flight reference card and an updated [pilot guide](docs/PILOT_GUIDE.html).
+Its helper requires DCS 2.9.32.30490 and stays off on 2.9.33.31054.1. Reinstallation cannot restore compatibility.
+
+Use the supplied private `F-23B-Retribution-08999f366907-Windows.zip` for the save repair. Its matching source is `F-23B-Retribution-08999f366907-source.zip`.
+The published v1.6 companion can quit after a failed or cancelled save. See [campaign setup](docs/CAMPAIGNS.md) before opening an existing campaign.
 
 ![F-23B in DCS World](docs/images/f23b-exterior.jpg)
 
@@ -19,6 +23,8 @@ The weapon and radar connection supports **DCS 2.9.32.30490**.
 | Installer | [F-23B-v1.6-Setup.exe](https://github.com/Mile-High-Digital-Works/f23b-public/releases/download/v1.6/F-23B-v1.6-Setup.exe) |
 
 Both options install identical aircraft, weapons, ten liveries and documentation.
+[Published pilot guide](https://github.com/Mile-High-Digital-Works/f23b-public/releases/download/v1.6/F-23B-v1.6-Pilot-Guide.html) · [Published companion](https://github.com/Mile-High-Digital-Works/f23b-public/releases/download/v1.6/F-23B-v1.6-Retribution-Windows.zip) · [Companion source](https://github.com/Mile-High-Digital-Works/f23b-public/releases/download/v1.6/F-23B-v1.6-Retribution-source.zip)
+
 No separate Python installation is needed. Current installations change no DCS game files.
 
 For the ZIP, close DCS and extract its contents into your active Saved Games profile.

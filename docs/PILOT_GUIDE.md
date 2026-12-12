@@ -1,28 +1,29 @@
 # F-23B v1.6.1 — pilot guide
 
 Requires an installed, activated **DCS: F/A-18C Hornet**.
-The weapon and radar connection requires **DCS 2.9.32.30490**. It stays off on **2.9.33.31054.1**.
+**Compatibility check** · The helper requires DCS 2.9.32.30490. It stays off on 2.9.33.31054.1. Use **Verify Install** in F-23B Setup.
 **Multiplayer is untested. VR is untested.**
 
 [Open the printable guide](PILOT_GUIDE.html). Use **Print kneeboard card** to print only the quick reference.
 
 ## Kneeboard card
 
-Open the kneeboard in the F-23B cockpit with your Kneeboard On/Off binding and page to **F-23B Kneeboard**. Both installation methods include the card. [Open the printable version](PILOT_GUIDE.html#kneeboard).
+**Black Widow II v1.6.1** · Both the ZIP and Setup include the flight card.
+Check your bindings under **Controls → F-23B**. Use **Kneeboard On/Off** to open the kneeboard.
+Go to **F-23B Kneeboard**. [Open the printable version](PILOT_GUIDE.html#kneeboard).
 
-| Weapon | Hornet cockpit selection | Release control |
-| --- | --- | --- |
-| AIM-424 MALICE | A/A, AMRAAM | Trigger, second detent |
-| AIM-9X Block II | A/A, Sidewinder | Trigger, second detent |
-| AGM-88G | A/G, STORES, HARM, TOO | Weapon Release |
+| Phase | What to check |
+| --- | --- |
+| Taxi | Use small steering inputs. Nosewheel steering authority decreases with speed. |
+| Takeoff roll | Use the rudder as speed increases. |
+| Fuel | Fuel use rises with thrust. Allow for much higher consumption in afterburner. |
+| Approach | Check for even flap and gear extension. Unequal main gear extension can cause yaw. |
+| Speedbrake | With the speedbrake out, the split panels still respond to roll inputs. |
+| Rollout | Use rudder and differential braking at higher speeds. Use gentle steering inputs as you slow. |
 
-Check Trigger (second detent), Weapon Release, Weapon Select, Sensor Control, Undesignate and Cage/Uncage under **Controls → F-23B**. With MASTER ARM set to ARM, tap the release control once and let the bay cycle finish.
+Wing damage reduces lift and roll control. Fin damage reduces yaw control.
 
-- **MALICE.** Designate a radar or supported network target. Keep the radar operating through impact.
-- **Block II.** Enable IR cooling and confirm a seeker lock.
-- **HARM TOO.** Assign the HARM DDI with Sensor Control. Select the emitter and press Cage/Uncage for H-OFF before each release.
-
-Use **Verify Install** in Setup to check the DCS files. Radar missile launches are blocked while the connection is off.
+**Compatibility check** · The helper requires DCS 2.9.32.30490. It stays off on 2.9.33.31054.1. Use **Verify Install** in F-23B Setup.
 
 ![The Hornet cockpit used by the F-23B](images/f23b-cockpit.jpg)
 
@@ -88,6 +89,8 @@ Move MALICE from station 3 to station 2 in older missions.
 
 ## Flying
 
+**Exterior lights.** In NAV, the throttle’s Exterior Lights Switch is the master for position lights, formation strips and strobes. The left console has POSITION and FORMATION dimmers and a STROBE switch with BRT, OFF and DIM settings. The F-23B hides these three groups in A/A and A/G without changing the switch settings. The separate LDG/TAXI LIGHT switch on the left vertical panel controls one nose-gear lamp.
+
 Fuel use rises with applied thrust. Afterburner consumes fuel much faster than dry power.
 The endurance setting makes 10,800 lb of internal fuel last as if the jet carried 18,000 lb.
 Unlimited-fuel missions retain unlimited fuel.
@@ -101,7 +104,7 @@ Choose an **F-23B |** livery in the mission editor or rearming menu.
 
 ## Connection and limits
 
-The aircraft records connection failures in `dcs.log` under `F23B_RADAR`. Check the supported DCS version in the release notes.
+Startup failures appear under `F23B_RADAR` in `dcs.log`. The briefing stays quiet. Reinstallation cannot restore compatibility.
 MALICE, Block II, radar upgrades and SA 640 are unavailable while the connection is off.
 Flight, the native cockpit and radar, bays, lights and liveries remain available.
 

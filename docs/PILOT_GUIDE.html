@@ -24,6 +24,26 @@
   .kneeboard-only .guide{display:none}
   .kneeboard-only .kneeboard{break-before:auto}
 }
+.kneeboard #kneeboard-title{color:#132936;font-size:34px;letter-spacing:-.035em}
+.kneeboard .version{color:#375767;font-size:1.08em;font-weight:600;border-bottom:3px solid #a17132;padding-bottom:12px}
+.kneeboard h3{font-size:1.12em;margin:20px 0 8px}
+.kneeboard th[scope=row]{color:#132936;width:25%}
+.kneeboard thead th{color:white;background:#132936}
+.kneeboard tbody tr:nth-child(even){background:#f2f5f6}
+.kneeboard .notice{border-left-width:5px;padding:14px 16px}
+@media print{
+  .guide .columns section{margin-bottom:2.3mm}
+  .guide p{margin-bottom:1.5mm}
+  .guide .notice{margin:2mm 0;padding:2mm 3mm}
+  .guide footer{padding-top:2mm}
+  .guide .sequence div{padding:2mm}
+  .guide .photos img{height:29mm}
+  .kneeboard{font-size:12.5pt;line-height:1.3}
+  .kneeboard th,.kneeboard td{padding:2.5mm}
+  .kneeboard .version{margin-bottom:4mm}
+  .kneeboard h3{margin:4mm 0 2mm}
+  .kneeboard thead th,.kneeboard .notice,.kneeboard tbody tr{print-color-adjust:exact}
+}
 </style>
 <body>
 <main class="sheet guide">
@@ -48,37 +68,37 @@
 <div>
 <section><h2>AIM-9X Block II</h2><p>Enable IR cooling and obtain a seeker lock. Press the trigger.</p><p>With a designated hostile aircraft, the seeker locks only that aircraft. Undesignate to let it select another target.</p><p>Block II rejects flares and does not select other air-to-air missiles.</p></section>
 <section><h2>Loadouts</h2><p>The <b>SEAD preset</b> carries three HARMs, two MALICE and two Block II missiles.</p><p>HARM: stations <b>2, 3, 7</b>. MALICE: <b>4, 6</b>, plus an optional third on <b>2</b>. Block II: <b>1, 9</b>.</p><p>Move MALICE from station 3 to station 2 in older missions.</p></section>
-<section><h2>Flying and SA</h2><p>Fuel use rises with thrust. Plan for much higher consumption in afterburner.</p><p>Wing damage reduces lift and roll control. Fin damage reduces yaw control.</p><p>Use small ground-steering inputs. Use rudder and differential braking at higher speeds.</p><p>Open <b>SA</b> and press <b>SCL</b> for <b>640 NM</b>, about 737 miles.</p></section>
+<section><h2>Flying and SA</h2><p><b>Exterior lights.</b> In NAV, the throttle’s Exterior Lights Switch is the master for position lights, formation strips and strobes. The left console has POSITION and FORMATION dimmers and a STROBE switch with BRT, OFF and DIM settings. The F-23B hides these three groups in A/A and A/G without changing the switch settings. The separate LDG/TAXI LIGHT switch on the left vertical panel controls one nose-gear lamp.</p><p>Fuel use rises with thrust. Plan for much higher consumption in afterburner.</p><p>Wing damage reduces lift and roll control. Fin damage reduces yaw control.</p><p>Use small ground-steering inputs. Use rudder and differential braking at higher speeds.</p><p>Open <b>SA</b> and press <b>SCL</b> for <b>640 NM</b>, about 737 miles.</p></section>
 </div>
 </div>
 <aside class="notice"><b>LIMITS</b> Multiplayer and VR are untested. HARM PB/SP, helmet-cued Block II shots and full missile ranges remain unverified. Block II post-launch datalink is not implemented. MALICE recovery after sustained tracking loss is unconfirmed in game. AI MALICE can launch with closed bay doors.</aside>
-<aside class="notice"><b>CONNECTION OFF?</b> MALICE, Block II, radar upgrades and SA 640 are unavailable. Flight, the native cockpit and radar, bays, lights and liveries remain available. Install a release compatible with your DCS build.</aside>
-<footer><p><a href="https://github.com/Mile-High-Digital-Works/f23b-public/releases/latest">F-23B downloads</a> · <a href="https://github.com/Mile-High-Digital-Works/f23b-public/blob/main/KNOWN_ISSUES.md">Known limits</a></p><p>Requires Windows and an installed, activated F/A-18C Hornet. The helper requires DCS 2.9.32.30490 and stays off on 2.9.33.31054.1.</p><p>F-23B project contributors · Guide: CC BY-SA 4.0. DCS captures retain depicted game and asset rights.</p></footer>
+<aside class="notice"><b>Compatibility check</b> · The helper requires DCS 2.9.32.30490. It stays off on 2.9.33.31054.1. Use <b>Verify Install</b> in F-23B Setup. Reinstallation cannot restore compatibility.</aside>
+<footer><p>Startup failures appear under <b>F23B_RADAR</b> in <b>dcs.log</b>. The briefing stays quiet.</p>
+<p>Requires Windows and an installed, activated F/A-18C Hornet. <a href="https://github.com/Mile-High-Digital-Works/f23b-public/releases/tag/v1.6">Published v1.6 downloads</a> · <a href="https://github.com/Mile-High-Digital-Works/f23b-public/blob/v1.6/KNOWN_ISSUES.md">v1.6 limits</a></p>
+<p>F-23B project contributors · Guide licensed under CC BY-SA 4.0. DCS captures retain depicted game and asset rights.</p></footer>
 </main>
 <article id="kneeboard" class="sheet kneeboard" aria-labelledby="kneeboard-title">
   <button class="print" type="button" id="print-kneeboard">Print kneeboard card</button>
   <h2 id="kneeboard-title">F-23B Kneeboard</h2>
-  <p class="version">Black Widow II v1.6.1 · Helper requires DCS 2.9.32.30490</p>
+  <p class="version">Black Widow II v1.6.1</p>
+  <h3>Cockpit controls</h3>
+  <p>Use the Hornet cockpit. Check your bindings under <strong>Controls → F-23B</strong>. Use <strong>Kneeboard On/Off</strong> to show or hide this card.</p>
+  <h3>Flight reference</h3>
   <table>
-    <thead><tr><th scope="col">Weapon</th><th scope="col">Hornet cockpit selection</th><th scope="col">Release control</th></tr></thead>
+    <thead><tr><th scope="col">Phase</th><th scope="col">What to check</th></tr></thead>
     <tbody>
-      <tr><th scope="row">AIM-424 MALICE</th><td>A/A · AMRAAM</td><td>Trigger, second detent</td></tr>
-      <tr><th scope="row">AIM-9X Block II</th><td>A/A · Sidewinder</td><td>Trigger, second detent</td></tr>
-      <tr><th scope="row">AGM-88G</th><td>A/G · STORES · HARM · TOO</td><td>Weapon Release</td></tr>
+      <tr><th scope="row">Taxi</th><td>Use small steering inputs. Nosewheel steering authority decreases with speed.</td></tr>
+      <tr><th scope="row">Takeoff roll</th><td>Use the rudder as speed increases.</td></tr>
+      <tr><th scope="row">Fuel</th><td>Fuel use rises with thrust. Allow for much higher consumption in afterburner.</td></tr>
+      <tr><th scope="row">Approach</th><td>Check for even flap and gear extension. Unequal main gear extension can cause yaw.</td></tr>
+      <tr><th scope="row">Speedbrake</th><td>With the speedbrake out, the split panels still respond to roll inputs.</td></tr>
+      <tr><th scope="row">Rollout</th><td>Use rudder and differential braking at higher speeds. Use gentle steering inputs as you slow.</td></tr>
     </tbody>
   </table>
-
-  <h3>HOTAS check</h3>
-  <p>In <strong>Controls → F-23B</strong>, check Trigger (second detent), Weapon Release, Weapon Select, Sensor Control, Undesignate and Cage/Uncage. Use your Hornet bindings.</p>
-  <p>With MASTER ARM set to ARM, tap the release control once. Let the bay cycle finish before pressing again.</p>
-
-  <h3>Before release</h3>
-  <p><strong>MALICE.</strong> Designate a radar or supported network target. Keep the radar operating through impact.</p>
-  <p><strong>Block II.</strong> Enable IR cooling and confirm a seeker lock.</p>
-  <p><strong>HARM TOO.</strong> Use Sensor Control left or right to assign the HARM DDI. Select the emitter and press Cage/Uncage for H-OFF before each release.</p>
-
+  <h3>Control damage</h3>
+  <p>Wing damage reduces lift and roll control. Fin damage reduces yaw control.</p>
   <aside class="notice">
-    <strong>Connection status.</strong> Use <strong>Verify Install</strong> in F-23B Setup. Radar missile launches are blocked while the connection is off.
+    <strong>Compatibility check</strong> · The helper requires DCS 2.9.32.30490. It stays off on 2.9.33.31054.1. Use <strong>Verify Install</strong> in F-23B Setup.
   </aside>
 </article>
 <button class="print" type="button" onclick="window.print()">Print pilot guide and kneeboard</button>

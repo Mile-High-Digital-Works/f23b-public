@@ -28,6 +28,13 @@ The revised controls, landing gear and exterior await a flight check.
 - AI and dedicated-server missiles without that helper do not receive those enhancements.
 - Move MALICE from station 3 to station 2 in older missions.
 
+## Campaign saves
+
+The published v1.6 companion can quit after a failed or cancelled save.
+Use the supplied private `F-23B-Retribution-08999f366907-Windows.zip` for the save repair. Its matching source is `F-23B-Retribution-08999f366907-source.zip`.
+Keep a separate backup. Follow [Campaign Setup](docs/CAMPAIGNS.md) to check a named copy before generating another mission.
+Offline save checks cannot confirm that a particular campaign will reopen.
+
 ## Flight and controls
 
 - Performance is a fictional aircraft design, not measured YF-23 performance.
