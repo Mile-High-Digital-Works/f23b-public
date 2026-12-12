@@ -2,7 +2,7 @@
 
 **DCS 2.9.33.31054.1 candidate.** The helper has updated file identities and native hook locations. Offline checks pass; the rebuilt helper has not flown in DCS.
 
-MALICE now preserves second-pulse eligibility when measured range is not closing. Block II excludes competing objects while a hostile aircraft is designated. Missile motors, seekers and declared performance values are unchanged.
+MALICE now preserves second-pulse eligibility when measured range is not closing. Before launch, Block II excludes competing objects while a hostile aircraft is designated. Missile motors, seekers and declared performance values are unchanged. Invalid MALICE fuel or seeker-field data is refused, accepted descriptor values restore exactly on shutdown, and energy-error messages no longer imply every prior change was undone.
 Setup lists the installed and required game versions under **Verify Install**. Connection failures go to `dcs.log` without a briefing popup.
 The aircraft requires Windows and an installed, activated DCS F/A-18C Hornet.
 

@@ -104,6 +104,12 @@ tick(); assert(logs[#logs] == energy_message and levels[#levels] == log.INFO)
 energy_message = nil; local count = #logs; tick(); assert(#logs == count)
 energy_status = -36; tick()
 assert(logs[#logs]:find("code -36", 1, true) and levels[#levels] == log.ERROR)
+-- A live sibling failure does not undo earlier changes or disconnect other missiles.
+energy_status = -45
+assert(select(7, tick()) == true, "energy fault incorrectly disconnected the helper")
+assert(logs[#logs]:find("code -45", 1, true) and levels[#levels] == log.ERROR)
+assert(not logs[#logs]:find("no native energy change", 1, true), "runtime fault falsely claimed all energy changes were absent")
+count = #logs; tick(); assert(#logs == count, "energy fault repeated")
 -- The SA scale extension is reported once as INFO, and a refusal once as an error.
 local sa_status = 1
 package.loadlib = function()

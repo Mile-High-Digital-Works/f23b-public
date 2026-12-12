@@ -64,9 +64,10 @@ Treat low-altitude turning shots conservatively: continued support cannot restor
 4. Obtain a seeker lock.
 5. Press the trigger.
 
-With a designated hostile aircraft, the seeker locks only that aircraft.
+Before launch, a hostile-aircraft designation restricts the seeker to that aircraft.
 Undesignate to let the seeker select another target.
-Block II rejects flares and does not select other air-to-air missiles.
+Before launch, Block II also excludes other air-to-air missiles. Flare rejection applies before launch and in flight.
+The designation filter does not provide post-launch target exclusivity or retargeting.
 Helmet indications are available; helmet-cued shots remain unverified.
 Post-launch datalink and lock-on after launch are not implemented.
 Successful bomber shots do not establish the fighter envelope. Fighter, high-angle and steep look-down limits remain unverified.

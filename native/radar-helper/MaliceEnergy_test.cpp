@@ -99,6 +99,14 @@ int main() {
     sampled.track(0, 6000); CHECK(sampled.timeToGo(6000, 1000) == 6);
     sampled = {}; CHECK(sampled.timeToGo(6000, 1000) == 6);
     const double invalid = std::numeric_limits<double>::quiet_NaN();
+    // Invalid live fuel cannot authorize a pulse or consume the one-shot eligibility.
+    const double infinite = std::numeric_limits<double>::infinity();
+    for (double fuel : {invalid, infinite, -infinite}) {
+        EnergyState badFuel; badFuel.observe(0, 1, 5);
+        CHECK(!badFuel.ignite(3, 0, -1, fuel));
+        CHECK(!badFuel.fired);
+        CHECK(badFuel.ignite(3, 0, -1, 77.39472752));
+    }
     sampled.track(invalid, 5000); sampled.track(1, invalid);
     CHECK(sampled.closingAge < 0 && sampled.timeToGo(invalid, 1000) == 1e9);
     CHECK(sampled.timeToGo(5000, invalid) == 1e9);

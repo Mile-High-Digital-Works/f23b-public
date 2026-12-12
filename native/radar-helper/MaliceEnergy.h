@@ -130,7 +130,7 @@ struct EnergyState {
     // range < 0 skips the arrival limit (the caller has no believed range).
     bool ignite(int boostState, int marchState, double ignition, double fuel, double range = -1, double speed = 0) {
         if (fired || seekerAge < 0 || boostState != 3 || marchState != 0
-            || ignition != -1 || std::fabs(fuel-77.39472752) > 1e-8) return false;
+            || ignition != -1 || !std::isfinite(fuel) || std::fabs(fuel-77.39472752) > 1e-8) return false;
         if (range >= 0 && timeToGo(range, speed) < minimumPulseTime) { withheld = true; return false; }
         fired = true;
         return true;

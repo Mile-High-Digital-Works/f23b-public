@@ -110,7 +110,7 @@ return function(ranking_scope, cue_ir)
     end
     if energy_status and energy_status ~= 0 and energy_status ~= energy_reported then
         report(energy_status == 1 and "MALICE energy profile active: dynamic loft; second pulse at seeker activation, held inside 10 s of flight"
-            or ("MALICE energy profile unavailable (code " .. tostring(energy_status) .. "); no native energy change"), energy_status < 0)
+            or ("MALICE energy profile error (code " .. tostring(energy_status) .. ")"), energy_status < 0)
         energy_reported = energy_status
     end
     if sa_range_status and sa_range_status ~= 0 and sa_range_status ~= sa_range_reported then

@@ -5,6 +5,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <vector>
+#include <limits>
 #include "MissileProfile.h"
 
 static int failures = 0;
@@ -114,6 +115,30 @@ int main() {
         CHECK(get<double>(declared.data(), 0x70) == f23radar::maliceFov);
         CHECK(get<double>(declaredIns.data(), 0xa0) == 3.9 && get<double>(declaredGp.data(), 0x60) == 16000.0);
     }
+    // Accept preconfigured MALICE values, then restore every descriptor byte exactly.
+    {
+        auto configured = seeker(600.0, f23radar::maliceFov), configuredIns = descriptor("INS");
+        auto configuredGp = guidance(f23radar::maliceHandoff);
+        put<double>(configuredIns.data(), 0x60, f23radar::maliceInsTime);
+        put<double>(configuredIns.data(), 0xa0, f23radar::maliceUpdateWindow);
+        put<double>(configured.data(), 0xd0, f23radar::maliceLockRange5);
+        put<double>(configured.data(), 0x100, f23radar::maliceDopplerBandwidth);
+        const auto beforeSensor = configured, beforeIns = configuredIns, beforeGp = configuredGp;
+        Weapon predefined; predefined.scheme = {configured.data(), configuredGp.data(), configuredIns.data()}; predefined.link();
+        f23radar::ProfilePatch predefinedPatches[f23radar::profilePatchCapacity]; int predefinedCount = 0;
+        CHECK(f23radar::planMaliceProfile(predefined.ammo.data(), stock.ammo.data(), base, predefinedPatches, predefinedCount, access) == 1);
+        f23radar::applyProfile(predefinedPatches, predefinedCount, true);
+        f23radar::applyProfile(predefinedPatches, predefinedCount, false);
+        CHECK(configured == beforeSensor && configuredIns == beforeIns && configuredGp == beforeGp);
+    }
+    // Non-finite FOV is not a recognized declaration, and planning must leave it untouched.
+    for (double fov : {std::numeric_limits<double>::quiet_NaN(), std::numeric_limits<double>::infinity()}) {
+        put<double>(sensor.data(), 0x70, fov);
+        const auto beforeSensor = sensor;
+        CHECK(f23radar::planMaliceProfile(malice.ammo.data(), stock.ammo.data(), base, patches, count, access) == -8);
+        CHECK(count == 0 && sensor == beforeSensor);
+    }
+    put<double>(sensor.data(), 0x70, f23radar::stockMaliceFov);
     // Identity: a descriptor without MALICE's 600 s sensor lifetime is refused.
     CHECK(f23radar::planMaliceProfile(stock.ammo.data(), nullptr, base, patches, count, access) == -2);
     // Exclusivity: a shared INS, seeker or guidance descriptor is refused.

@@ -253,7 +253,7 @@ static std::atomic<unsigned long long> supportHolds{0};
 // Native answer first. The extension applies only to the F-23B radar, only behind the
 // native power/operate/inhibit gates, and only while the target is an MSI trackfile.
 // The MALICE hold (SupportHook.h) answers for a supported MALICE after its trackfile is erased,
-// behind the same gates, until its seeker search starts.
+// behind the same gates, including after seeker search starts.
 // Diagnostics record each F-23B decision read-only; they do not change the answer.
 static bool supported_tracking(void* responder, unsigned target, unsigned type) {
     const bool native = nativeTrackingFunction(responder, target, type);

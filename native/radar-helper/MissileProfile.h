@@ -154,19 +154,21 @@ int planMaliceProfile(void* malice, void* stock, uintptr_t weaponBlocksBase, Pro
         const bool windowKnown = window == stockUpdateWindow || window == maliceUpdateWindow;
         const bool timeKnown = time == stockInsTime || time == maliceInsTime;
         if (!windowKnown || !timeKnown) return -5;
-        if (std::fabs(fov - stockMaliceFov) > 1e-9 && std::fabs(fov - maliceFov) > 1e-9) return -8;
+        if (!std::isfinite(fov) || (std::fabs(fov - stockMaliceFov) > 1e-9 && std::fabs(fov - maliceFov) > 1e-9)) return -8;
         auto seeker = static_cast<char*>(sensor);
-        if (!known(profileField<double>(guidance, 0x60), stockHandoff, maliceHandoff)) return -9;
-        if (!known(profileField<double>(seeker, 0xd0), stockLockRange5, maliceLockRange5)) return -10;
-        if (!known(profileField<double>(seeker, 0x100), stockDopplerBandwidth, maliceDopplerBandwidth)) return -11;
+        const double handoff = profileField<double>(guidance, 0x60);
+        const double lockRange = profileField<double>(seeker, 0xd0), doppler = profileField<double>(seeker, 0x100);
+        if (!known(handoff, stockHandoff, maliceHandoff)) return -9;
+        if (!known(lockRange, stockLockRange5, maliceLockRange5)) return -10;
+        if (!known(doppler, stockDopplerBandwidth, maliceDopplerBandwidth)) return -11;
         auto base = static_cast<char*>(ins);
-        out[count++] = {reinterpret_cast<double*>(base+0xa0), stockUpdateWindow, maliceUpdateWindow};
-        out[count++] = {reinterpret_cast<double*>(base+0x60), stockInsTime, maliceInsTime};
-        // The declaration may already carry 15 degrees (the independent MALICE does). Restore what was loaded.
+        out[count++] = {reinterpret_cast<double*>(base+0xa0), window, maliceUpdateWindow};
+        out[count++] = {reinterpret_cast<double*>(base+0x60), time, maliceInsTime};
+        // Restore every accepted value as loaded, including declarations already carrying MALICE settings.
         out[count++] = {reinterpret_cast<double*>(seeker+0x70), fov, maliceFov};
-        out[count++] = {reinterpret_cast<double*>(guidance+0x60), stockHandoff, maliceHandoff};
-        out[count++] = {reinterpret_cast<double*>(seeker+0xd0), stockLockRange5, maliceLockRange5};
-        out[count++] = {reinterpret_cast<double*>(seeker+0x100), stockDopplerBandwidth, maliceDopplerBandwidth};
+        out[count++] = {reinterpret_cast<double*>(guidance+0x60), handoff, maliceHandoff};
+        out[count++] = {reinterpret_cast<double*>(seeker+0xd0), lockRange, maliceLockRange5};
+        out[count++] = {reinterpret_cast<double*>(seeker+0x100), doppler, maliceDopplerBandwidth};
     }
     return count ? 1 : -1;
 }
