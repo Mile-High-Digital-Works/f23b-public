@@ -89,21 +89,28 @@ struct EnergyState {
     double lastAge = -1, seekerAge = -1, loftEnd = 0, loftGain = 0;
     double climbAge = -1, climbAltitude = 0, climbSine = 0;
     double closingAge = -1, closingRange = 0, closing = 0;
+    bool hasClosingRate = false;
     bool fired = false, loftPlanned = false, loftStopped = false, loftReported = false, ceilingReported = false;
     bool withheld = false, withheldReported = false;
     // Closing speed from the believed range, over windows of 0.25 s or more.
     void track(double age, double range) {
         if (!(range > 0) || !std::isfinite(range) || !std::isfinite(age)) return;
-        if (closingAge < 0 || age < closingAge) { closingAge = age; closingRange = range; return; }
+        if (closingAge < 0 || age < closingAge) {
+            closingAge = age; closingRange = range; closing = 0; hasClosingRate = false;
+            return;
+        }
         if (age-closingAge < 0.25) return;
         closing = (closingRange-range)/(age-closingAge);
+        hasClosingRate = std::isfinite(closing);
         closingAge = age; closingRange = range;
     }
     // Seconds to the target at the measured closing speed, or at the missile's speed before one exists.
-    // Unknown inputs give a long time, so they never hold the pulse.
+    // Measured zero or negative closure cannot establish imminent arrival.
+    // Without a complete range-rate measurement, retain the initial missile-speed estimate.
     double timeToGo(double range, double speed) const {
-        const double rate = closing > 1 ? closing : speed;
-        return range >= 0 && rate > 1 && std::isfinite(range) && std::isfinite(rate) ? range/rate : 1e9;
+        if (!(range >= 0) || !std::isfinite(range)) return 1e9;
+        if (hasClosingRate) return closing > 0 ? range/closing : 1e9;
+        return speed > 1 && std::isfinite(speed) ? range/speed : 1e9;
     }
     bool initialize(double age, double launchRange, double targetAltitude) {
         // The first simulate call can precede the native launch-range initialization.

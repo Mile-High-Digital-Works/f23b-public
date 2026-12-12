@@ -47,17 +47,23 @@ int main() {
         "missile rule changed another seeker");
 
     // With a designated hostile aircraft, a Block II seeker takes that aircraft only.
-    FakeObject leader{fighter}, wingman{fighter}, hind{helicopter}, incoming{cruise};
+    FakeObject leader{fighter}, wingman{fighter}, hind{helicopter}, incoming{cruise}, debris{wingPart}, falling{bomb};
     require(aircraftType(fighter) && aircraftType(helicopter) && !aircraftType(flare) && !aircraftType(wingPart)
         && !aircraftType(missile) && !aircraftType(cruise), "aircraft identity");
-    require(!rejectUndesignated(blockII, project, fighter, &wingman, &wingman), "designated aircraft rejected");
-    require(rejectUndesignated(blockII, project, fighter, &leader, &wingman)
-        && rejectUndesignated(blockII, project, helicopter, &hind, &wingman), "undesignated aircraft accepted");
-    require(!rejectUndesignated(blockII, project, cruise, &incoming, &wingman)
-        && !rejectUndesignated(blockII, project, wingPart, &incoming, &wingman), "designation rule rejected a non-aircraft");
-    require(!rejectUndesignated(blockII, project, fighter, &leader, nullptr), "no designation changed the seeker");
-    require(!rejectUndesignated(stock9X, project, fighter, &leader, &wingman)
-        && !rejectUndesignated(blockII, 0, fighter, &leader, &wingman), "designation rule changed another seeker");
+    require(!rejectUndesignated(blockII, project, &wingman, &wingman), "designated aircraft rejected");
+    require(rejectUndesignated(blockII, project, &leader, &wingman)
+        && rejectUndesignated(blockII, project, &hind, &wingman), "undesignated aircraft accepted");
+    for (auto* other : {&incoming, &debris, &falling}) {
+        require(rejectUndesignated(blockII, project, other, &wingman),
+            "designated Block II seeker accepted a competing non-aircraft object");
+        require(!rejectUndesignated(blockII, project, other, nullptr),
+            "free-search Block II behavior changed");
+    }
+    require(!rejectUndesignated(blockII, project, &leader, nullptr), "no designation changed the seeker");
+    require(!rejectUndesignated(blockII, project, &hind, &hind), "designated helicopter rejected");
+    require(!rejectUndesignated(stock9X, project, &leader, &wingman)
+        && !rejectUndesignated(blockII, 0, &leader, &wingman)
+        && !rejectUndesignated(malice, project, &debris, &wingman), "designation rule changed another seeker");
 
     // Slot behaviour: one aligned vtable pointer, stock content required, exact restore.
     uintptr_t table[32]{};

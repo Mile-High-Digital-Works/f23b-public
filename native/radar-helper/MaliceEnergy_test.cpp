@@ -3,6 +3,7 @@
 #include <array>
 #include <vector>
 #include <cstdio>
+#include <limits>
 #include "MaliceEnergy.h"
 #include "SupportHook.h"
 #include "MaliceLoftHook.h"
@@ -68,9 +69,39 @@ int main() {
     accepted.track(36.0, 30780); accepted.track(36.5, 29755);
     CHECK(std::fabs(accepted.closing-2050) < 1e-6 && accepted.timeToGo(29632, 1800) > 14);
     CHECK(accepted.ignite(3, 0, -1, 77.39472752, 29632, 1800) && !accepted.withheld);
-    // A receding target (negative closing) uses the missile speed. Unknown inputs never hold the pulse.
-    EnergyState receding; receding.observe(0, 1, 5); receding.track(5, 20000); receding.track(6, 20100);
-    CHECK(receding.closing < 0 && receding.timeToGo(20000, 1000) == 20);
+    // One mile apart, missile at 600 knots, range opening at 100 knots: no imminent arrival.
+    constexpr double knot = 1852.0 / 3600.0, mile = 1609.344;
+    EnergyState receding; receding.observe(0, 1, 5);
+    receding.track(20, mile - 100*knot); receding.track(21, mile);
+    CHECK(receding.closing < 0 && receding.timeToGo(mile, 600*knot) == 1e9);
+    CHECK(receding.ignite(3, 0, -1, 77.39472752, mile, 600*knot));
+    CHECK(!receding.ignite(3, 0, -1, 77.39472752, mile, 600*knot));
+    EnergyState constantRange; constantRange.observe(0, 1, 5);
+    constantRange.track(20, 2500); constantRange.track(21, 2500);
+    CHECK(constantRange.timeToGo(2500, 1000) == 1e9);
+    CHECK(constantRange.ignite(3, 0, -1, 77.39472752, 2500, 1000));
+    EnergyState slowClosure; slowClosure.observe(0, 1, 5);
+    slowClosure.track(20, 50.5); slowClosure.track(21, 50);
+    CHECK(slowClosure.timeToGo(50, 1000) == 100);
+    CHECK(slowClosure.ignite(3, 0, -1, 77.39472752, 50, 1000));
+    // Positive closure still holds below ten seconds, including after an opening interval.
+    EnergyState crossing; crossing.observe(0, 1, 5);
+    crossing.track(20, 1100); crossing.track(21, 1200); crossing.track(22, 1000);
+    CHECK(crossing.timeToGo(1000, 1000) == 5);
+    CHECK(!crossing.ignite(3, 0, -1, 77.39472752, 1000, 1000));
+    CHECK(crossing.timeToGo(2000, 1000) == 10);
+    CHECK(crossing.ignite(3, 0, -1, 77.39472752, 2000, 1000));
+    // Before a complete measurement, and after an age reset, keep the speed estimate.
+    EnergyState sampled;
+    sampled.track(20, 5000); sampled.track(20.1, 4990);
+    CHECK(sampled.timeToGo(5000, 1000) == 5);
+    sampled.track(20.5, 4950); CHECK(sampled.timeToGo(4950, 1000) == 49.5);
+    sampled.track(0, 6000); CHECK(sampled.timeToGo(6000, 1000) == 6);
+    sampled = {}; CHECK(sampled.timeToGo(6000, 1000) == 6);
+    const double invalid = std::numeric_limits<double>::quiet_NaN();
+    sampled.track(invalid, 5000); sampled.track(1, invalid);
+    CHECK(sampled.closingAge < 0 && sampled.timeToGo(invalid, 1000) == 1e9);
+    CHECK(sampled.timeToGo(5000, invalid) == 1e9);
     EnergyState unknownRate; unknownRate.observe(0, 1, 5);
     CHECK(unknownRate.timeToGo(5000, 0) == 1e9 && unknownRate.ignite(3, 0, -1, 77.39472752, 5000, 0));
     EnergyState noRange; noRange.observe(0, 1, 5); CHECK(noRange.ignite(3, 0, -1, 77.39472752));

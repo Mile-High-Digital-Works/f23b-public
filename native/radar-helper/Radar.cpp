@@ -733,7 +733,7 @@ static float block2_lock_distance(const void* seeker, void* object) {
                 ++missileRejects;
                 return 0.0f;
             }
-            if (f23radar::rejectUndesignated(parent, aliasPairs[1].project, candidate, object,
+            if (f23radar::rejectUndesignated(parent, aliasPairs[1].project, object,
                     designatedAircraft.load())) {
                 ++designationRejects;
                 return 0.0f;

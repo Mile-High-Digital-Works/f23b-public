@@ -27,9 +27,10 @@ inline bool rejectDecoy(const WsType& parent, uint16_t projectBlockII, const WsT
 // 1. An air-to-air missile is not a lock candidate. The stock handler accepts missiles, and a second
 //    Block II then left the rail with the first Block II as its target (fixture run values-headon2).
 //    Other missiles, bombs and every aircraft keep the stock answer from this rule.
-// 2. While the radar's designated target is a hostile aircraft, another aircraft is not a lock candidate.
+// 2. While the radar designates a hostile aircraft, every other object is excluded before launch.
 //    Two MiGs 1.3 degrees apart were both inside the seeker cone; the seeker took the one that was not
-//    designated (test flight, October 2). With no hostile designation the stock answer applies.
+//    designated (test flight, October 2). This also excludes debris and other non-aircraft candidates.
+//    With no hostile aircraft designation, this rule leaves native acquisition unchanged.
 //    The comparison uses object addresses only. The designated address is never read through.
 inline bool aircraftType(const WsType& type) {
     return type.level1 == 1 && (type.level2 == 1 || type.level2 == 2);   // airplane or helicopter
@@ -40,9 +41,9 @@ inline bool blockIISeeker(const WsType& parent, uint16_t projectBlockII) {
 inline bool rejectMissile(const WsType& parent, uint16_t projectBlockII, const WsType& object) {
     return blockIISeeker(parent, projectBlockII) && airToAirMissile(object);
 }
-inline bool rejectUndesignated(const WsType& parent, uint16_t projectBlockII, const WsType& object,
-                               const void* candidate, const void* designated) {
-    return blockIISeeker(parent, projectBlockII) && designated && candidate != designated && aircraftType(object);
+inline bool rejectUndesignated(const WsType& parent, uint16_t projectBlockII,
+                              const void* candidate, const void* designated) {
+    return blockIISeeker(parent, projectBlockII) && designated && candidate != designated;
 }
 
 // In flight. A legacy IR missile (woMissile) rates each decoy with WeaponsBase
