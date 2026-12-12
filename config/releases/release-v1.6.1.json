@@ -63,8 +63,8 @@
   "removed": {},
   "from_source": [],
   "validation_limits": [
-    "The re-pinned helper passes offline checks against a stock Hornet capture from DCS 2.9.33.31054.1. The rebuilt helper and missile changes have not flown in DCS.",
-    "The new flight bridge and exterior have offline checks only. The earlier DCS flight used v1.6.",
+    "Short head-on MALICE and Block II controls passed on DCS 2.9.33.31054.1, including one flare-exposed Block II fighter shot. Wider engagement envelopes and multiplayer remain unverified.",
+    "The flight bridge and exterior were used in short airborne weapon controls. Takeoff, landing and the full handling envelope remain unverified.",
     "Campaign mission generation, Core-only registration and setup have offline checks.",
     "Multiplayer joins, remote animations and VR are unverified.",
     "AI bay-door sequencing and AI HARM release in generated campaigns remain unverified.",

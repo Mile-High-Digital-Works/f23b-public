@@ -1,6 +1,6 @@
 # Known limitations
 
-**v1.6.1 candidate** — The helper is re-pinned for DCS 2.9.33.31054.1 and passes offline checks against a captured stock Hornet. The rebuilt helper and missile changes await a flight check.
+**v1.6.1 candidate** — The weapons and radar connection targets DCS 2.9.33.31054.1. Short head-on controls passed for both missiles. Wider combat conditions remain unverified.
 The revised controls, landing gear and exterior await a flight check.
 
 ## Compatibility

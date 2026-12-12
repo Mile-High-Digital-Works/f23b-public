@@ -1,6 +1,6 @@
 # F-23B Black Widow II v1.6.1 candidate
 
-**DCS 2.9.33.31054.1 candidate.** The helper has updated file identities and native hook locations. Offline checks pass; the rebuilt helper has not flown in DCS.
+**DCS 2.9.33.31054.1 candidate.** The helper has updated file identities and native hook locations. Short head-on controls passed for both missiles. MALICE withheld and activated its second pulse as appropriate. Block II hit fighters with and without observed flare exposure. These controls do not qualify the wider combat envelope.
 
 MALICE now preserves second-pulse eligibility when measured range is not closing. Before launch, Block II excludes competing objects while a hostile aircraft is designated. Missile motors, seekers and declared performance values are unchanged. Invalid MALICE fuel or seeker-field data is refused, accepted descriptor values restore exactly on shutdown, and energy-error messages no longer imply every prior change was undone.
 Radar-missile consent is refused when native mode data cannot be read. A failed trigger release keeps retrying across target and weapon changes. Hook installation checks WorldGeneral before use, rolls back a failed pointer transaction, and matches each MALICE component to its live simulation scheme.
