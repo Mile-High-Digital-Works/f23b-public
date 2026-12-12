@@ -4,9 +4,9 @@
 #include <array>
 
 namespace f23radar {
-constexpr uintptr_t chaffCallbackSlot = 0x3e9138, chaffCallbackThunk = 0x315ac0;
-constexpr uintptr_t terminalGuidance = 0x2ee7e0, inertialGuidance = 0x2ee470, seekerControl = 0x2f03f0;
-constexpr uintptr_t radarSensorVtable = 0x3e8f80, strapdownVtable = 0x3e6408;
+constexpr uintptr_t chaffCallbackSlot = 0x3e7138, chaffCallbackThunk = 0x3148f0;
+constexpr uintptr_t terminalGuidance = 0x2ed610, inertialGuidance = 0x2ed2a0, seekerControl = 0x2ef220;
+constexpr uintptr_t radarSensorVtable = 0x3e6f80, strapdownVtable = 0x3e4408;
 // Recovery window: two 2-second reports plus margin. No native descriptor changes.
 constexpr double recoveryFreshSeconds = 4.5;
 

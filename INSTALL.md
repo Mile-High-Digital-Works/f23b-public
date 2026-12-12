@@ -1,8 +1,8 @@
 # Install or remove F-23B
 
 Requires Windows and an installed, activated **DCS: F/A-18C Hornet**.
-The v1.6.1 candidate uses the v1.6 helper for **DCS 2.9.32.30490**.
-The connection stays off on **DCS 2.9.33.31054.1**.
+The v1.6.1 candidate targets **DCS 2.9.33.31054.1**.
+The updated helper passes offline checks; its flight validation is pending.
 Both options install the same aircraft, weapons, ten liveries, the F-23B kneeboard card and documentation.
 **Multiplayer is untested. VR is untested.**
 

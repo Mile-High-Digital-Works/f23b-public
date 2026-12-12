@@ -4,7 +4,7 @@
 #include <cstring>
 
 namespace f23radar {
-// FA18C.dll 23c90994...: each SA SCL press halves the SA scale; below 5 NM it wraps to 320 NM.
+// FA18C.dll 6d96295d...: each SA SCL press halves the SA scale; below 5 NM it wraps to 320 NM.
 // Two paths store the scale. The integer path (RVA 0x545da6) loads the wrap with `mov eax, 0x140`.
 // The double path (RVA 0x4d477a) loads 320.0 from a constant that six other sites share, and
 // stores 320.0 from a `movabs` immediate. The F-23B changes only these three wrap values to 640,

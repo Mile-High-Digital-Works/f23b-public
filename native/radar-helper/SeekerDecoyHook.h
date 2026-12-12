@@ -4,7 +4,7 @@
 #include "PayloadAlias.h"
 
 namespace f23radar {
-// Block II flare rejection in the Hornet cockpit Sidewinder seeker (CockpitBase 2.9.32.30490).
+// Block II flare rejection in the Hornet cockpit Sidewinder seeker (CockpitBase 2.9.33.31054.1).
 // cockpit::avIRSensor::search asks viObjectManager for nearby objects. Its handler
 // accepts aircraft, helicopters, wing parts, missiles, bombs and the flare type
 // {1, 3, 31, 14}. An accepted object becomes a lock candidate when it is nearer than

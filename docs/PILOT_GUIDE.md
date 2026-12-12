@@ -1,7 +1,7 @@
 # F-23B v1.6.1 — pilot guide
 
 Requires an installed, activated **DCS: F/A-18C Hornet**.
-**Compatibility check** · The helper requires DCS 2.9.32.30490. It stays off on 2.9.33.31054.1. Use **Verify Install** in F-23B Setup.
+**Compatibility check** · This candidate targets DCS 2.9.33.31054.1. Offline checks pass; flight validation is pending. Use **Verify Install** in F-23B Setup.
 **Multiplayer is untested. VR is untested.**
 
 [Open the printable guide](PILOT_GUIDE.html). Use **Print kneeboard card** to print only the quick reference.
@@ -23,7 +23,7 @@ Go to **F-23B Kneeboard**. [Open the printable version](PILOT_GUIDE.html#kneeboa
 
 Wing damage reduces lift and roll control. Fin damage reduces yaw control.
 
-**Compatibility check** · The helper requires DCS 2.9.32.30490. It stays off on 2.9.33.31054.1. Use **Verify Install** in F-23B Setup.
+**Compatibility check** · This candidate targets DCS 2.9.33.31054.1. Offline checks pass; flight validation is pending. Use **Verify Install** in F-23B Setup.
 
 ![The Hornet cockpit used by the F-23B](images/f23b-cockpit.jpg)
 
@@ -53,6 +53,8 @@ MALICE uses loft guidance and a second motor pulse.
 It rejects chaff and retains updates for a previously supported target after its radar track disappears.
 Radar OFF, standby, inhibit or loss of the radar connection ends retained support.
 Range depends on launch altitude, speed, target motion and support.
+Launch-zone cues do not guarantee an intercept. Maximum range and no-escape boundaries remain unverified.
+Treat low-altitude turning shots conservatively: continued support cannot restore expended motor energy.
 
 ## Block II
 
@@ -67,6 +69,7 @@ Undesignate to let the seeker select another target.
 Block II rejects flares and does not select other air-to-air missiles.
 Helmet indications are available; helmet-cued shots remain unverified.
 Post-launch datalink and lock-on after launch are not implemented.
+Successful bomber shots do not establish the fighter envelope. Fighter, high-angle and steep look-down limits remain unverified.
 
 ## HARM TOO
 
@@ -104,7 +107,7 @@ Choose an **F-23B |** livery in the mission editor or rearming menu.
 
 ## Connection and limits
 
-Startup failures appear under `F23B_RADAR` in `dcs.log`. The briefing stays quiet. Reinstallation cannot restore compatibility.
+Startup failures appear under `F23B_RADAR` in `dcs.log`. The briefing stays quiet. Verify Install checks the supported game files.
 MALICE, Block II, radar upgrades and SA 640 are unavailable while the connection is off.
 Flight, the native cockpit and radar, bays, lights and liveries remain available.
 

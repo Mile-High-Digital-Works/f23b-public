@@ -33,7 +33,7 @@
 .kneeboard .notice{border-left-width:5px;padding:14px 16px}
 @media print{
   .guide .columns section{margin-bottom:2.3mm}
-  .guide p{margin-bottom:1.5mm}
+  .guide p{margin-bottom:1.2mm}
   .guide .notice{margin:2mm 0;padding:2mm 3mm}
   .guide footer{padding-top:2mm}
   .guide .sequence div{padding:2mm}
@@ -62,17 +62,17 @@
 <div class="columns">
 <div>
 <section><h2>Arm and select</h2><p>Set <b>MASTER ARM to ARM</b>. Select <b>A/A</b>.</p><p>Choose <b>AMRAAM</b> for MALICE or <b>Sidewinder</b> for Block II. Use your Hornet controls.</p><p>A brief press queues the bay sequence. Allow it to finish before firing again.</p></section>
-<section><h2>AIM-424 MALICE</h2><p>Designate a valid radar or supported network target. Press the trigger. Keep the radar operating through impact.</p><p>MALICE uses loft guidance and two motor pulses. It rejects chaff and retains support after a supported radar track disappears.</p><p>Radar OFF, standby, inhibit or loss of the radar connection ends retained support.</p></section>
+<section><h2>AIM-424 MALICE</h2><p>Designate a valid radar or supported network target. Press the trigger. Keep the radar operating through impact.</p><p>MALICE uses loft guidance and two motor pulses. It rejects chaff and retains support after a supported radar track disappears.</p><p>Radar OFF, standby, inhibit or loss of the radar connection ends retained support. Treat launch-zone cues as estimates.</p></section>
 <section><h2>AGM-88G HARM TOO</h2><p><b>ARM → A/G → STORES → HARM → TOO.</b></p><p>Assign the HARM DDI with sensor-control left or right. Select the emitter, then Cage/Uncage for <b>H-OFF</b>.</p><p>Press <b>Weapon Release</b>. The bay opens, the trapezes lower and one HARM fires. Repeat Cage/Uncage for each HARM.</p><p>Allow about 0.6 seconds before release. Keep the emitter within the TOO field during this delay.</p></section>
 </div>
 <div>
-<section><h2>AIM-9X Block II</h2><p>Enable IR cooling and obtain a seeker lock. Press the trigger.</p><p>With a designated hostile aircraft, the seeker locks only that aircraft. Undesignate to let it select another target.</p><p>Block II rejects flares and does not select other air-to-air missiles.</p></section>
+<section><h2>AIM-9X Block II</h2><p>Enable IR cooling and obtain a seeker lock. Press the trigger.</p><p>With a designated hostile aircraft, the seeker locks only that aircraft. Undesignate to let it select another target.</p><p>Block II rejects flares and other air-to-air missiles. Fighter, high-angle and steep look-down limits remain unverified.</p></section>
 <section><h2>Loadouts</h2><p>The <b>SEAD preset</b> carries three HARMs, two MALICE and two Block II missiles.</p><p>HARM: stations <b>2, 3, 7</b>. MALICE: <b>4, 6</b>, plus an optional third on <b>2</b>. Block II: <b>1, 9</b>.</p><p>Move MALICE from station 3 to station 2 in older missions.</p></section>
 <section><h2>Flying and SA</h2><p><b>Exterior lights.</b> In NAV, the throttle’s Exterior Lights Switch is the master for position lights, formation strips and strobes. The left console has POSITION and FORMATION dimmers and a STROBE switch with BRT, OFF and DIM settings. The F-23B hides these three groups in A/A and A/G without changing the switch settings. The separate LDG/TAXI LIGHT switch on the left vertical panel controls one nose-gear lamp.</p><p>Fuel use rises with thrust. Plan for much higher consumption in afterburner.</p><p>Wing damage reduces lift and roll control. Fin damage reduces yaw control.</p><p>Use small ground-steering inputs. Use rudder and differential braking at higher speeds.</p><p>Open <b>SA</b> and press <b>SCL</b> for <b>640 NM</b>, about 737 miles.</p></section>
 </div>
 </div>
 <aside class="notice"><b>LIMITS</b> Multiplayer and VR are untested. HARM PB/SP, helmet-cued Block II shots and full missile ranges remain unverified. Block II post-launch datalink is not implemented. MALICE recovery after sustained tracking loss is unconfirmed in game. AI MALICE can launch with closed bay doors.</aside>
-<aside class="notice"><b>Compatibility check</b> · The helper requires DCS 2.9.32.30490. It stays off on 2.9.33.31054.1. Use <b>Verify Install</b> in F-23B Setup. Reinstallation cannot restore compatibility.</aside>
+<aside class="notice"><b>Compatibility check</b> · This candidate targets DCS 2.9.33.31054.1. Offline checks pass; flight validation is pending. Use <b>Verify Install</b> in F-23B Setup.</aside>
 <footer><p>Startup failures appear under <b>F23B_RADAR</b> in <b>dcs.log</b>. The briefing stays quiet.</p>
 <p>Requires Windows and an installed, activated F/A-18C Hornet. <a href="https://github.com/Mile-High-Digital-Works/f23b-public/releases/tag/v1.6">Published v1.6 downloads</a> · <a href="https://github.com/Mile-High-Digital-Works/f23b-public/blob/v1.6/KNOWN_ISSUES.md">v1.6 limits</a></p>
 <p>F-23B project contributors · Guide licensed under CC BY-SA 4.0. DCS captures retain depicted game and asset rights.</p></footer>
@@ -98,7 +98,7 @@
   <h3>Control damage</h3>
   <p>Wing damage reduces lift and roll control. Fin damage reduces yaw control.</p>
   <aside class="notice">
-    <strong>Compatibility check</strong> · The helper requires DCS 2.9.32.30490. It stays off on 2.9.33.31054.1. Use <strong>Verify Install</strong> in F-23B Setup.
+    <strong>Compatibility check</strong> · This candidate targets DCS 2.9.33.31054.1. Offline checks pass; flight validation is pending. Use <strong>Verify Install</strong> in F-23B Setup.
   </aside>
 </article>
 <button class="print" type="button" onclick="window.print()">Print pilot guide and kneeboard</button>

@@ -1,6 +1,8 @@
 # F-23B Black Widow II v1.6.1 candidate
 
-**DCS 2.9.33.31054.1 leaves the helper off.** This build retains the v1.6 connection for DCS 2.9.32.30490.
+**DCS 2.9.33.31054.1 candidate.** The helper has updated file identities and native hook locations. Offline checks pass; the rebuilt helper has not flown in DCS.
+
+MALICE now preserves second-pulse eligibility when measured range is not closing. Block II excludes competing objects while a hostile aircraft is designated. Missile motors, seekers and declared performance values are unchanged.
 Setup lists the installed and required game versions under **Verify Install**. Connection failures go to `dcs.log` without a briefing popup.
 The aircraft requires Windows and an installed, activated DCS F/A-18C Hornet.
 
@@ -20,7 +22,7 @@ The aircraft requires Windows and an installed, activated DCS F/A-18C Hornet.
 ## Guides and campaigns
 
 The v1.6.1 kneeboard covers controls, ground handling, fuel and approach. The full guide explains the exterior light switches.
-Check `F23B_RADAR` in `dcs.log` for startup failures. Reinstallation cannot restore compatibility on 2.9.33.31054.1.
+Check `F23B_RADAR` in `dcs.log` for startup failures. Use Verify Install to check the exact supported game files.
 Setup recognizes complete, unchanged manual v1.5.1 and v1.6 installations.
 
 Use the supplied private `F-23B-Retribution-08999f366907-Windows.zip` for the save repair. Its matching source is `F-23B-Retribution-08999f366907-source.zip`.

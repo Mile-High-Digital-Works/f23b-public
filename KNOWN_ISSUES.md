@@ -1,13 +1,13 @@
 # Known limitations
 
-**v1.6.1 candidate** — The helper stays off on DCS 2.9.33.31054.1. Reinstalling this build will not restore the connection.
+**v1.6.1 candidate** — The helper is re-pinned for DCS 2.9.33.31054.1 and passes offline checks against a captured stock Hornet. The rebuilt helper and missile changes await a flight check.
 The revised controls, landing gear and exterior await a flight check.
 
 ## Compatibility
 
 - **Multiplayer is untested. VR is untested.**
 - Windows and an installed, activated F/A-18C Hornet are required.
-- The weapon and radar connection targets **DCS 2.9.32.30490**.
+- The candidate weapon and radar connection targets **DCS 2.9.33.31054.1**.
 - The connection switches off on incompatible DCS builds. Check **Verify Install** or the `F23B_RADAR` entry in `dcs.log`.
 - Radar missile launches, including stock AIM-120C, are blocked while the connection is off.
 - MALICE, Block II, project HARM operation, radar upgrades and SA 640 are also unavailable.

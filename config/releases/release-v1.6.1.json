@@ -2,8 +2,8 @@
   "schema_version": 1,
   "name": "F-23B-v1.6.1",
   "kind": "RELEASE_CANDIDATE",
-  "description": "F-23B v1.6.1 flight and exterior candidate. The v1.6 helper still requires DCS 2.9.32.30490.",
-  "dcs_version": "2.9.32.30490",
+  "description": "F-23B v1.6.1 flight, exterior and missile candidate for DCS 2.9.33.31054.1.",
+  "dcs_version": "2.9.33.31054.1",
   "runtime_files": {
     "F-23B-Player/Cockpit/ExteriorVisuals/BridgeCommands.lua": "1f95549e0a26be7e8456abfcc9105a888ff5f10ab8a4319489aef16e98ae2318",
     "F-23B-Player/Cockpit/ExteriorVisuals/BuildInfo.lua": "c197e8a1a3513883a5867b61613aa929e94df10948a65e790970c56211d78159",
@@ -16,7 +16,7 @@
     "F-23B-Player/Input/F-23B/keyboard/default.lua": "17c765aa0b4bc894e06023954763450c2a0c30ae2de4ad508a51d8b6316cbec9",
     "F-23B-Player/Input/F-23B/name.lua": "405c6cc3cf823c968aa675464c05326f96e5fb5ad0057ad54cf96c3429accfa3",
     "F-23B-Player/bin/F23B_ForceBridge.dll": "7047f75f827672b76aed4d59a0c7c93d56a595a64dfc134e027fba093054faf3",
-    "F-23B-Player/bin/F23B_Radar.dll": "c42314df2ad8c6726eab06eada349622fd7256184833a01cac827da7d0e3cbb6",
+    "F-23B-Player/bin/F23B_Radar.dll": "26dd7d7701b62a3a3c963f113502f22277e8f50d2503c2eedab7d572c4cc5fd2",
     "F-23B-Player/entry.lua": "552a9a3126e3e6ab0322b2a18571e8d97cae18f18d01772829fa1fcc4583ec75",
     "F-23B/Encyclopedia/Plane/F-23B.txt": "365d2302d21a40c8df2674a35431d37a8f67174c808f021b40d3a783cc33f6a9",
     "F-23B/Encyclopedia/Plane/F-23B/F-23B.png": "a0d6ffce57470c502f7f2749f612b9f2095ce940e02095561ac5b4b4032d64fe",
@@ -63,7 +63,7 @@
   "removed": {},
   "from_source": [],
   "validation_limits": [
-    "The helper stays off on DCS 2.9.33.31054.1. All eight checked game libraries differ from the supported build.",
+    "The re-pinned helper passes offline checks against a stock Hornet capture from DCS 2.9.33.31054.1. The rebuilt helper and missile changes have not flown in DCS.",
     "The new flight bridge and exterior have offline checks only. The earlier DCS flight used v1.6.",
     "Campaign mission generation, Core-only registration and setup have offline checks.",
     "Multiplayer joins, remote animations and VR are unverified.",
