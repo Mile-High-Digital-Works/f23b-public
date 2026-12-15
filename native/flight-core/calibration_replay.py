@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: MIT
 """Short free calibration manoeuvres using recorded thrust, without an engine model."""
 import math
+from operator import index
 import numpy as np
 
 
@@ -16,11 +17,23 @@ def initial(source):
 
 def short_replay(native,source,name,bounds=None):
     d,a=source['d'],source['a'];ids=np.flatnonzero(d['step']==name)
+    if not ids.size:
+        raise ValueError(f'Segment {name!r} not found in recording')
     if bounds is None:
         if np.any(np.diff(ids)>1):
             raise ValueError('Repeated segment name requires explicit start/end indices: '+name)
-        bounds=(ids[0],ids[-1]+1)
-    ids=np.arange(bounds[0],min(len(a),bounds[1]+1))
+        start,end=ids[0],ids[-1]+1
+    else:
+        try:
+            start,end=map(index,bounds)
+        except (TypeError,ValueError) as exc:
+            raise ValueError(f'Invalid bounds {bounds!r} for segment {name!r}: expected two integer indices') from exc
+    if not 0 <= start < end <= len(a):
+        raise ValueError(f'Invalid bounds ({start}, {end}) for segment {name!r}: expected 0 <= start < end <= {len(a)}')
+    if not np.all(d['step'][start:end]==name):
+        raise ValueError(f'Bounds ({start}, {end}) include samples outside segment {name!r}')
+    # The exclusive end is also the closing sample when one is available.
+    ids=np.arange(start,min(len(a),end+1))
     selected={**source,'a':a[ids],'d':{k:v[ids] for k,v in d.items()}}
     y,e=initial(selected);rows=[]
     for j,i in enumerate(ids):

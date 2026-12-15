@@ -309,6 +309,66 @@ class SetupTests(unittest.TestCase):
         self.assertFalse((self.state).exists())
         self.assertFalse((self.profile / 'Mods/aircraft/F-23B').exists())
 
+    def test_rollback_continues_after_game_and_profile_failures(self):
+        self.setup_action('install')
+        receipt = self.state / 'receipt.json'
+        original = receipt.read_bytes() + b'\n'
+        receipt.write_bytes(original)
+        self.cockpit.write_bytes(b'fixture cockpit' + setup.HOOK)
+        missing = self.profile / setup.DOCS / 'LICENSE'
+        missing.unlink()
+        page = self.profile / setup.KNEEBOARD_PAGE
+        module = self.profile / 'Mods/aircraft/F-23B'
+        write, rename = installer.atomic_write, Path.rename
+
+        def fail_write(path, data):
+            if path == self.cockpit and data.endswith(setup.HOOK):
+                raise OSError('game restore failed')
+            write(path, data)
+            if path == receipt and data != original:
+                raise OSError('receipt commit failed')
+
+        def fail_rename(source, target):
+            if source == page and target.name.startswith('failed-'):
+                raise OSError('page locked')
+            if target == module and source.name.startswith('previous-'):
+                raise OSError('module restore failed')
+            return rename(source, target)
+
+        with patch.object(installer, 'atomic_write', fail_write), patch.object(Path, 'rename', fail_rename):
+            with self.assertRaises(RuntimeError) as raised:
+                self.setup_action('install')
+        self.assertFalse(missing.exists())
+        self.assertEqual(receipt.read_bytes(), original)
+        work, = self.profile.glob('.f23b-setup-*')
+        self.assertTrue(list(work.glob('previous-*/entry.lua')))
+        self.assertTrue(page.exists())
+        self.assertIsInstance(raised.exception.__cause__, OSError)
+        for detail in ('receipt commit failed', 'game restore failed', 'page locked',
+                       'module restore failed', self.cockpit, module, page, work):
+            self.assertIn(str(detail), str(raised.exception))
+
+    def test_failed_receipt_restore_preserves_original_bytes(self):
+        self.setup_action('install')
+        receipt = self.state / 'receipt.json'
+        original = receipt.read_bytes() + b'\n'
+        receipt.write_bytes(original)
+        write = installer.atomic_write
+
+        def fail_receipt(path, data):
+            if data == original:
+                raise OSError('restore failed')
+            write(path, data)
+            raise OSError('commit failed')
+
+        with patch.object(installer, 'atomic_write', fail_receipt):
+            with self.assertRaises(RuntimeError) as raised:
+                self.setup_action('install')
+        work, = self.profile.glob('.f23b-setup-*')
+        self.assertEqual((work / 'previous-receipt.json').read_bytes(), original)
+        for detail in ('commit failed', 'restore failed', receipt, work):
+            self.assertIn(str(detail), str(raised.exception))
+
     def test_new_dcs_build_installs_with_clear_connection_notice(self):
         (self.dcs / 'Mods/aircraft/FA-18C/bin/FA18C.dll').write_bytes(b'new version')
         message = self.setup_action('install')

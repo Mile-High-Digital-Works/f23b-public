@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Free six-axis replay. Only the first row supplies position, velocity and rates.
 #include "core.hpp"
-#include "fitted_parameters.hpp"
+#include <fitted_parameters.hpp>
 #ifdef INSTALLED_CONTROL
 #include "installed_control.hpp"
 #endif

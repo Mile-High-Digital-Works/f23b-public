@@ -2,7 +2,7 @@
 
 Requires Windows and an installed, activated **DCS: F/A-18C Hornet**.
 The v1.6.1 candidate targets **DCS 2.9.33.31054.1**.
-Short airborne checks passed on this version. Takeoff and landing remain unverified.
+The updated flight bridge and control migration have offline checks only. Takeoff and landing remain unverified.
 Both options install the same aircraft, weapons, ten liveries, the F-23B kneeboard card and documentation.
 **Multiplayer is untested. VR is untested.**
 

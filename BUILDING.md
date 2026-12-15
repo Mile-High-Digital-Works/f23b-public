@@ -24,7 +24,10 @@ The flight-model tests use a project-authored interface stub when DCS headers ar
 unavailable. The stub tests calculations and integration code, not the real SDK
 ABI or flight inside DCS.
 
+Install NumPy for calibration replay and Pillow for graphics checks. Use the same Python interpreter for pip and CMake.
+
 ```powershell
+python -m pip install -r requirements-release.txt
 cmake -S native/flight-core -B build/core-v15 -DFIT_PARAMETERS_DIR="$PWD/native/flight-core"
 cmake --build build/core-v15 --config Release
 ctest --test-dir build/core-v15 -C Release --output-on-failure
@@ -135,7 +138,7 @@ Packaging preserves the released aircraft bytes. A documentation-only package ne
 ## v1.6.1 candidate
 
 The helper targets DCS 2.9.33.31054.1. Its eight file hashes and native sites were checked against installed binaries and a stock-Hornet capture.
-Native unit checks and twenty captured-ranking scenarios pass. Short airborne checks passed on the target DCS build.
+Native unit checks and twenty captured-ranking scenarios pass. An earlier candidate passed short airborne checks. The revised flight bridge and control migration have offline checks only.
 These checks did not cover takeoff, landing or full handling. Multiplayer and VR remain unverified.
 The flight defaults retain the existing handling and dry-power curve.
 The [HARM definition record](docs/evidence/F23B_AGM88G_DEFINITION_2026-11-16.md) separates retained settings from pending flight validation.
@@ -154,9 +157,10 @@ Use a separate build directory with hooks OFF for release packaging.
 The retired flight model and its tests are absent from the build and source archive.
 The source archive, DLL code sections and module manifest identify the same implementation.
 
-The offline library and tests use NumPy for recorded-data checks:
+The offline tests use NumPy for recorded-data checks.
 
 ```powershell
+python -m pip install -r requirements-release.txt
 cmake -S native/flight-core -B build/core-v15 -DFIT_PARAMETERS_DIR="$PWD/native/flight-core"
 cmake --build build/core-v15 --config Release
 ctest --test-dir build/core-v15 -C Release --output-on-failure

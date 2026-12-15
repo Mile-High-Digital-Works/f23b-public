@@ -1,5 +1,7 @@
 # F-23B Black Widow II v1.6.1 candidate
 
+Control migration now validates a temporary file before replacing saved bindings. Setup reports recovery paths if restoration cannot finish.
+
 **DCS 2.9.33.31054.1 candidate.** The helper has updated file identities and native hook locations. Short head-on controls passed for both missiles. MALICE withheld and activated its second pulse as appropriate. Block II hit fighters with and without observed flare exposure. These controls do not qualify the wider combat envelope.
 
 MALICE now preserves second-pulse eligibility when measured range is not closing. Before launch, Block II excludes competing objects while a hostile aircraft is designated. Missile motors, seekers and declared performance values are unchanged. Invalid MALICE fuel or seeker-field data is refused, accepted descriptor values restore exactly on shutdown, and energy-error messages no longer imply every prior change was undone.
@@ -34,7 +36,7 @@ If autosave fails, save the advanced turn with **Save As**. Do not process the r
 The published v1.6 companion can quit after a failed or cancelled save.
 The [published Windows archive](https://github.com/Mile-High-Digital-Works/f23b-public/releases/download/v1.6/F-23B-v1.6-Retribution-Windows.zip) and [source](https://github.com/Mile-High-Digital-Works/f23b-public/releases/download/v1.6/F-23B-v1.6-Retribution-source.zip) are the original v1.6 pair.
 
-The new flight bridge and exterior were present during short airborne checks. Cockpit feel, touchdown rebound, multiplayer and VR remain unverified.
+The earlier flight bridge passed short airborne checks. The revised bridge handles invalid pitch readings and awaits a DCS check. Cockpit feel, touchdown rebound, multiplayer and VR remain unverified.
 Read the supplied `KNOWN_ISSUES.md` for this candidate. See [published v1.6 limitations](https://github.com/Mile-High-Digital-Works/f23b-public/blob/v1.6/KNOWN_ISSUES.md).
 
 THIS MATERIAL IS NOT MADE OR SUPPORTED BY EAGLE DYNAMICS SA.

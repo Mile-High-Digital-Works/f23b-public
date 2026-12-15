@@ -5,6 +5,11 @@ include(CTest)
 set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
 set(DCS_ROOT "D:/Eagle Dynamics/DCS World" CACHE PATH "Installed DCS root")
 find_package(Python3 REQUIRED COMPONENTS Interpreter)
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
+  "${CMAKE_CURRENT_SOURCE_DIR}/generate_forwarding.py"
+  "${CMAKE_CURRENT_SOURCE_DIR}/native_exports.txt"
+  "${CMAKE_CURRENT_SOURCE_DIR}/generate.py"
+  "${CMAKE_CURRENT_SOURCE_DIR}/native_loader.cpp")
 execute_process(COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/generate_forwarding.py"
   "${CMAKE_CURRENT_SOURCE_DIR}/native_exports.txt" "${CMAKE_CURRENT_BINARY_DIR}"
   COMMAND_ERROR_IS_FATAL ANY)
@@ -12,11 +17,19 @@ execute_process(COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/gen
   "${CMAKE_CURRENT_SOURCE_DIR}" "${CMAKE_CURRENT_BINARY_DIR}"
   COMMAND_ERROR_IS_FATAL ANY)
 set(F23B_INDEPENDENT_CORE ON)
-if(NOT FIT_PARAMETERS_DIR)
+if(NOT DEFINED FIT_PARAMETERS_DIR)
   set(FIT_PARAMETERS_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../flight-core")
 endif()
+file(REAL_PATH "${FIT_PARAMETERS_DIR}" fit_dir)
+set(fit_header "${fit_dir}/fitted_parameters.hpp")
+if(NOT EXISTS "${fit_header}" OR IS_DIRECTORY "${fit_header}")
+  message(FATAL_ERROR "FIT_PARAMETERS_DIR must contain fitted_parameters.hpp. Checked ${fit_header}")
+endif()
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${fit_header}")
+file(SHA256 "${fit_header}" fit_sha256)
+message(STATUS "Fit header ${fit_header} (SHA256 ${fit_sha256})")
 add_library(f23b_independent_core STATIC ../flight-core/bridge_model.cpp)
-target_include_directories(f23b_independent_core PUBLIC ../flight-core "${FIT_PARAMETERS_DIR}")
+target_include_directories(f23b_independent_core BEFORE PUBLIC "${fit_dir}" ../flight-core)
 target_compile_features(f23b_independent_core PUBLIC cxx_std_20)
 target_compile_options(f23b_independent_core PRIVATE /W4 /WX)
 set(F23B_MODEL_TARGET f23b_independent_core)

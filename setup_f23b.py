@@ -328,6 +328,8 @@ def perform(action, dcs, profile, archive, request_elevation=False, receipt_dir=
         if request_elevation and changes and not is_admin():
             raise ElevationRequired('Earlier F-23B game-file changes require administrator permission to remove.')
         # All paths, inventory, native restorations, and adoption checks precede mutation.
+        if receipt_before is not None:
+            (work / 'previous-receipt.json').write_bytes(receipt_before)
         try:
             for index, name in enumerate(sorted(roots)):
                 target = profile / name
@@ -356,19 +358,44 @@ def perform(action, dcs, profile, archive, request_elevation=False, receipt_dir=
                 receipt_path.unlink()
                 if not any(state.iterdir()):
                     state.rmdir()
-        except Exception:
+        except Exception as cause:
             cleanup = False
+            failures = []
             if game_done:
-                native_patch.transact([(target, after, before) for target, before, after in reversed(changes)])
+                try:
+                    native_patch.transact([(target, after, before) for target, before, after in reversed(changes)])
+                except Exception as exc:
+                    paths = ', '.join(str(target) for target, _, _ in changes)
+                    failures.append(f'Restore game files ({paths}): {exc}')
+            blocked = set()
             for index, target in enumerate(reversed(installed)):
-                target.rename(work / ('failed-' + str(index)))
+                destination = work / ('failed-' + str(index))
+                try:
+                    target.rename(destination)
+                except Exception as exc:
+                    blocked.add(target)
+                    failures.append(f'Move new installation from {target} to {destination}: {exc}')
             for backup, target in reversed(moved):
-                target.parent.mkdir(parents=True, exist_ok=True)
-                backup.rename(target)
-            if receipt_before is not None:
-                native_patch.atomic_write(receipt_path, receipt_before)
-            elif receipt_path.exists():
-                receipt_path.unlink()
+                if target in blocked:
+                    failures.append(f'Cannot restore {backup} to occupied path {target}')
+                    continue
+                try:
+                    target.parent.mkdir(parents=True, exist_ok=True)
+                    backup.rename(target)
+                except Exception as exc:
+                    failures.append(f'Restore {backup} to {target}: {exc}')
+            try:
+                if receipt_before is not None:
+                    state.mkdir(parents=True, exist_ok=True)
+                    native_patch.atomic_write(receipt_path, receipt_before)
+                elif receipt_path.exists():
+                    receipt_path.unlink()
+            except Exception as exc:
+                failures.append(f'Restore installation record at {receipt_path}: {exc}')
+            if failures:
+                raise RuntimeError(
+                    f'Setup failed: {cause}\nRollback incomplete. Recovery files kept in {work}\n'
+                    + '\n'.join(failures)) from cause
             cleanup = True
             raise
     finally:

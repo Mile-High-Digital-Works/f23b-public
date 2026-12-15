@@ -53,6 +53,30 @@ local function read_saved(path)
     return ok and type(result) == "table" and result or nil
 end
 
+local function equal(a, b)
+    if type(a) ~= "table" then return a == b end
+    if type(b) ~= "table" then return false end
+    for k, v in pairs(a) do if not equal(v, b[k]) then return false end end
+    for k in pairs(b) do if a[k] == nil then return false end end
+    return true
+end
+
+local function read_bytes(path)
+    local file, message, code = io.open(path, "rb")
+    if not file and code == 2 then return nil end -- ENOENT
+    assert(file, message)
+    local bytes = file:read("*a")
+    assert(file:close())
+    return assert(bytes)
+end
+
+local function write_verified(path, bytes)
+    local file = assert(io.open(path, "wb"))
+    local ok, written = pcall(file.write, file, bytes)
+    local closed = file:close()
+    assert(ok and written and closed and read_bytes(path) == bytes)
+end
+
 -- DCS saves a binding as a difference from this profile, by command hash. A binding saved
 -- under a native Hornet hash no longer matches a rewritten row, and the next save of the
 -- controls drops it. Copy each such entry once to the rewritten hash in the saved input file,
@@ -60,41 +84,58 @@ end
 local function migrate(diff_file, moves)
     if not diff_file or not diff_file.path or type(diff_file.diff) ~= "table"
         or type(diff_file.diff.keyDiffs) ~= "table" or not next(moves) then return false end
+    if not os or not os.rename or not os.remove then return false end
+    local path = diff_file.path
+    local first = path .. ".f23b-before-input-migration"
+    local current = path .. ".f23b-current-input-migration"
+    local stage = path .. ".f23b-input.tmp"
+    local original, staged, moved
     local ok, written = pcall(function()
-        local path = diff_file.path
-        local source = io.open(path, "rb")
-        if not source then return false end
-        local original = source:read("*a")
-        source:close()
+        original = assert(read_bytes(path))
+        if not equal(diff_file.diff, read_saved(path)) then return false end
         local diff = copy(diff_file.diff)
         for new_hash, move in pairs(moves) do
             local entry = copy(diff.keyDiffs[move.old_hash])
             entry.name = move.name or entry.name
             diff.keyDiffs[new_hash] = entry
         end
-        local backup_path = path .. ".f23b-before-input-migration"
-        local backup = io.open(backup_path, "rb")
-        if backup then
-            backup:close()
-        else
-            backup = assert(io.open(backup_path, "wb"))
-            backup:write(original)
-            backup:close()
+        local bytes = "local diff = " .. serialize(diff, "") .. "\nreturn diff\n"
+        if read_bytes(stage) then return false end
+        staged = true
+        write_verified(stage, bytes)
+        assert(equal(diff, read_saved(stage)))
+
+        -- Keep the first backup intact across later edits to the controls.
+        if not read_bytes(first) then
+            write_verified(stage, original)
+            assert(os.rename(stage, first))
+            assert(read_bytes(first) == original)
+            write_verified(stage, bytes)
         end
-        local out = assert(io.open(path, "wb"))
-        out:write("local diff = " .. serialize(diff, "") .. "\nreturn diff\n")
-        out:close()
-        local check = read_saved(path)
-        for new_hash in pairs(moves) do
-            if not (check and check.keyDiffs and check.keyDiffs[new_hash]) then
-                local restore = assert(io.open(path, "wb"))
-                restore:write(original)
-                restore:close()
-                return false
-            end
-        end
+
+        -- Windows rename needs a vacant destination. Keep the exact live file
+        -- as the current backup.
+        assert(read_bytes(path) == original)
+        if read_bytes(current) then assert(os.remove(current)) end
+        assert(os.rename(path, current))
+        moved = true
+        assert(read_bytes(current) == original)
+        assert(os.rename(stage, path))
+        staged = false
+        moved = false
         return true
     end)
+    if moved then
+        -- If a lock also blocks rollback, keep the backup and only recreate
+        -- the live file if the path is still vacant.
+        local restored, renamed = pcall(os.rename, current, path)
+        if not (restored and renamed) then
+            pcall(function()
+                if not read_bytes(path) then write_verified(path, original) end
+            end)
+        end
+    end
+    if staged then pcall(os.remove, stage) end
     return ok and written == true
 end
 

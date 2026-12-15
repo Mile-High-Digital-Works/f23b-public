@@ -2,10 +2,11 @@
 // Exercise the compiled SDK callback path and the actual replacement Model.
 #include "../force-bridge/bridge.cpp"
 #include "core.hpp"
-#include "fitted_parameters.hpp"
+#include <fitted_parameters.hpp>
 #include <cstdlib>
 #include <iostream>
 #include <limits>
+#include <type_traits>
 namespace core=f23b::flight_core;
 void check(bool ok,const char* name) {
     if(!ok) {
@@ -172,7 +173,16 @@ int main() {
     own_ed_fm_hot_start_in_air();
     own_ed_fm_set_atmosphere(4572,258,322,0.771,57000,0,0,0);
     own_ed_fm_set_current_mass_state(19300,-.65,-.320670754,0,31087,240989,168771);
-    body(0,0,0,220,-12,2,0,0,0,0,0,0,.02,.01,.03,.5,.42,.15,.055,.009);
+    const auto send_pitch=[&](double pitch) {
+        body(0,0,0,220,-12,2,0,0,0,0,0,0,.02,.01,.03,.5,pitch,.15,.055,.009);
+    };
+    const double infinity=std::numeric_limits<double>::infinity();
+    for(double invalid : {std::numeric_limits<double>::quiet_NaN(),infinity,-infinity}) {
+        send_pitch(.42);
+        send_pitch(invalid);
+        check(core::sdk_pitch_rad==0.,"nonfinite SDK pitch must fall back to zero");
+    }
+    send_pitch(.42);
     check(core::sdk_pitch_rad==.42,"SDK pitch callback must reach the core");
     own_ed_fm_set_command(2001,.3f);own_ed_fm_set_command(2002,-.2f);own_ed_fm_set_command(2003,.4f);
     own_ed_fm_set_command(2005,-.55f);own_ed_fm_set_command(2006,-1.f);

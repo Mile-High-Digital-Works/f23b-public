@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Startup-only development settings. No I/O or parsing enters evaluate().
 #pragma once
-#include "fitted_parameters.hpp"
+#include <fitted_parameters.hpp>
 #include "core.hpp"
 #include "development_options.hpp"
 #include <charconv>

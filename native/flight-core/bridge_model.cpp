@@ -3,7 +3,7 @@
 // Aerodynamics come only from core.hpp and the recorded fitted parameters.
 #include "bridge_model.hpp"
 #include "core.hpp"
-#include "fitted_parameters.hpp"
+#include <fitted_parameters.hpp>
 #include "bridge_context.hpp"
 #include "tuning_runtime.hpp"
 namespace f23b::performance {

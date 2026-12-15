@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 #pragma once
-#include "fitted_parameters.hpp"
+#include <fitted_parameters.hpp>
 #include "tuning.hpp"
 namespace f23b::flight_core {
 inline Parameters runtime_parameters=fitted_parameters();

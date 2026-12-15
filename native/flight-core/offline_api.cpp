@@ -2,7 +2,7 @@
 // Stateless recorded-state probe and six-axis offline card integrator.
 #include "core.hpp"
 #include "surface_motion.hpp"
-#include "fitted_parameters.hpp"
+#include <fitted_parameters.hpp>
 #include "tuning.hpp"
 #include "../force-bridge/propulsion.hpp"
 #include <limits>

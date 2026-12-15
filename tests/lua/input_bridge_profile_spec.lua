@@ -135,7 +135,64 @@ local second = bridge(fresh_profile(), { HOTAS = 13 }, native, commands, again.k
 assert(read_bytes(diff_path) == migrated_text, "a second load rewrote the control file")
 assert(#second.keyCommands[6].combos == 1 and second.keyCommands[6].combos[1].key == "SPACE",
     "a second load placed the saved binding in the profile")
-os.remove(diff_path); os.remove(diff_path .. ".f23b-before-input-migration")
+local first = diff_path .. ".f23b-before-input-migration"
+local current = diff_path .. ".f23b-current-input-migration"
+local stage = diff_path .. ".f23b-input.tmp"
+local revision = original_text:gsub("JOY_BTN2", "JOY_BTN4")
+local function reset()
+    local file = assert(io.open(diff_path, "wb"))
+    assert(file:write(revision))
+    assert(file:close())
+    return load_diff(diff_path)
+end
+
+-- Simulate failures only for the temporary control file.
+for _, fault in ipairs({"serialize", "write", "close", "short", "rename", "rollback", "unavailable", "stale"}) do
+    local data = reset()
+    local open, rename, format = io.open, os.rename, string.format
+    if fault == "serialize" then
+        string.format = function() error("serialization failed") end
+    elseif fault == "rename" or fault == "rollback" then
+        os.rename = function(from, to)
+            if (from == stage or fault == "rollback") and to == diff_path then return nil, "locked" end
+            return rename(from, to)
+        end
+    elseif fault == "unavailable" then
+        os.rename = nil
+    elseif fault == "stale" then
+        data.axisDiffs = {}
+    else
+        io.open = function(path, mode)
+            local file = open(path, mode)
+            if path ~= stage or mode ~= "wb" then return file end
+            return {
+                write = function(_, bytes)
+                    if fault == "write" then return nil, "disk full" end
+                    return file:write(fault == "short" and bytes:sub(1, 8) or bytes)
+                end,
+                close = function()
+                    local closed = file:close()
+                    if fault == "close" then return nil, "flush failed" end
+                    return closed
+                end,
+            }
+        end
+    end
+    local session = bridge(fresh_profile(), { HOTAS = 13 }, native, commands, data.keyDiffs,
+        { path = diff_path, diff = data })
+    io.open, os.rename, string.format = open, rename, format
+    local combos = session.keyCommands[6].combos
+    assert(read_bytes(diff_path) == revision, fault .. " damaged the live file")
+    assert(read_bytes(first) == original_text, fault .. " changed the first backup")
+    assert(not read_bytes(stage), fault .. " left the staged file")
+    assert(#combos == 1 and combos[1].key == "JOY_BTN4", fault .. " lost the session binding")
+end
+local updated = reset()
+bridge(fresh_profile(), { HOTAS = 13 }, native, commands, updated.keyDiffs,
+    { path = diff_path, diff = updated })
+assert(load_diff(diff_path).keyDiffs[NEW].added[1].key == "JOY_BTN4")
+assert(read_bytes(first) == original_text and read_bytes(current) == revision)
+os.remove(diff_path); os.remove(first); os.remove(current)
 -- A file that cannot be written keeps the binding for this session, without an error.
 local blocked = bridge(fresh_profile(), { HOTAS = 13 }, native, commands, release_diff,
     { path = tmp .. "-missing-folder/none.diff.lua", diff = { keyDiffs = release_diff } })

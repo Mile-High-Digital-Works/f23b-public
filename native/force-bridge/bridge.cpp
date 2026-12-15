@@ -16,8 +16,6 @@
 #include "damage_logger.hpp"
 #endif
 #ifdef F23B_INDEPENDENT_CORE
-#include <tuple>
-#include <type_traits>
 #include "bridge_context.hpp"
 #include "tuning_runtime.hpp"
 #ifdef F23B_DEVELOPMENT_HOOKS
@@ -48,12 +46,6 @@ struct Both<Own> {
         }
 #endif
         native(args...); Own(args...);
-#ifdef F23B_INDEPENDENT_CORE
-        if constexpr(std::is_same_v<decltype(Own),decltype(&own_ed_fm_set_current_state_body_axis)>) {
-            if constexpr(Own==&own_ed_fm_set_current_state_body_axis)
-                f23b::flight_core::sdk_pitch_rad=std::get<16>(std::tuple{args...});
-        }
-#endif
     }
 };
 

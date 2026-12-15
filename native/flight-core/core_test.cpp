@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Mathematical fixtures, not selected aircraft values or a performance pass.
 #include "core.hpp"
-#include "fitted_parameters.hpp"
+#include <fitted_parameters.hpp>
 #include "recorded_trim.hpp"
 #include <iostream>
 #include <limits>

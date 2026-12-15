@@ -1,7 +1,7 @@
 # Known limitations
 
 **v1.6.1 candidate** — The weapons and radar connection targets DCS 2.9.33.31054.1. Short head-on controls passed for both missiles. Wider combat conditions remain unverified.
-The revised controls, landing gear and exterior await a flight check.
+The revised flight bridge, control migration, landing gear and exterior await a DCS check.
 
 ## Compatibility
 

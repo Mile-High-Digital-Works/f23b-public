@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 #include "tuning.hpp"
-#include "fitted_parameters.hpp"
+#include <fitted_parameters.hpp>
 #include <cstring>
 #include <iostream>
 #include <stdexcept>

@@ -1,6 +1,6 @@
 # F-23B v1.6
 
-The supplied v1.6.1 candidate passed short airborne checks on DCS 2.9.33.31054.1. Takeoff, landing and full handling remain unverified. The public v1.6 downloads support DCS 2.9.32.30490.
+An earlier v1.6.1 candidate passed short airborne checks on DCS 2.9.33.31054.1. The latest changes have offline checks only. Takeoff, landing and full handling remain unverified. The public v1.6 downloads support DCS 2.9.32.30490.
 
 Use the supplied private `F-23B-Retribution-08999f366907-Windows.zip` for the save repair. Its matching source is `F-23B-Retribution-08999f366907-source.zip`.
 The published v1.6 companion can quit after a failed or cancelled save. See [campaign setup](CAMPAIGNS.md) for recovery instructions.
