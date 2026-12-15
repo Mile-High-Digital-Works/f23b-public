@@ -1,8 +1,8 @@
 {
   "schema_version": 1,
   "name": "F-23B-v1.6.1",
-  "kind": "RELEASE_CANDIDATE",
-  "description": "F-23B v1.6.1 flight, exterior and missile candidate for DCS 2.9.33.31054.1.",
+  "kind": "RELEASE",
+  "description": "F-23B Black Widow II v1.6.1 for DCS 2.9.33.31054.1.",
   "dcs_version": "2.9.33.31054.1",
   "runtime_files": {
     "F-23B-Player/Cockpit/ExteriorVisuals/BridgeCommands.lua": "1f95549e0a26be7e8456abfcc9105a888ff5f10ab8a4319489aef16e98ae2318",

@@ -1,17 +1,17 @@
 # Install or remove F-23B
 
 Requires Windows and an installed, activated **DCS: F/A-18C Hornet**.
-The v1.6.1 candidate targets **DCS 2.9.33.31054.1**.
+F-23B v1.6.1 targets **DCS 2.9.33.31054.1**.
 The updated flight bridge and control migration have offline checks only. Takeoff and landing remain unverified.
 Both options install the same aircraft, weapons, ten liveries, the F-23B kneeboard card and documentation.
 **Multiplayer is untested. VR is untested.**
 
-For this candidate, use the supplied ZIP or Setup. The links below are for the published v1.6 release.
+Choose one installation method below.
 
 | Method | Download |
 | --- | --- |
-| Copy and paste | [F-23B-v1.6.zip](https://github.com/Mile-High-Digital-Works/f23b-public/releases/download/v1.6/F-23B-v1.6.zip) |
-| Installer | [F-23B-v1.6-Setup.exe](https://github.com/Mile-High-Digital-Works/f23b-public/releases/download/v1.6/F-23B-v1.6-Setup.exe), which does the same thing for you |
+| Copy and paste | [F-23B-v1.6.1.zip](https://github.com/Mile-High-Digital-Works/f23b-public/releases/download/v1.6.1/F-23B-v1.6.1.zip) |
+| Installer | [F-23B-v1.6.1-Setup.exe](https://github.com/Mile-High-Digital-Works/f23b-public/releases/download/v1.6.1/F-23B-v1.6.1-Setup.exe), which does the same thing for you |
 
 ## One-time step for September 17 or 18 users
 
@@ -70,10 +70,8 @@ Use **Verify Install** to check your selected profile against the known release 
 
 Select **Campaign Setup** for Retribution instructions. With a manual install, open [Campaign Setup](docs/CAMPAIGNS.md) in `F-23B-docs/docs`. The companion is optional.
 
-Use the supplied private `F-23B-Retribution-08999f366907-Windows.zip` for the save repair. Its matching source is `F-23B-Retribution-08999f366907-source.zip`.
+Use the supplied `F-23B-Retribution-08999f366907-Windows.zip` for the save repair. Its matching source is `F-23B-Retribution-08999f366907-source.zip`.
 See `CAMPAIGN-SETUP.md` in the companion folder for recovery steps.
-The [published v1.6 companion](https://github.com/Mile-High-Digital-Works/f23b-public/releases/download/v1.6/F-23B-v1.6-Retribution-Windows.zip) remains available with [its original source](https://github.com/Mile-High-Digital-Works/f23b-public/releases/download/v1.6/F-23B-v1.6-Retribution-source.zip).
-The published v1.6 companion can quit after a failed or cancelled save. Keep a separate backup.
 
 ## Switching methods
 
@@ -89,7 +87,7 @@ Development directory links are not supported by setup.
 
 ## DCS updates
 
-The public v1.6 download targets DCS 2.9.32.30490. Use the supplied v1.6.1 candidate for DCS 2.9.33.31054.1. Both methods allow installation on other DCS builds. The ZIP has no installation-time version check.
+Use v1.6.1 for DCS 2.9.33.31054.1. Both options allow installation on other DCS builds. The ZIP has no installation-time version check.
 Use **Verify Install** in Setup to check compatibility. The aircraft records connection failures in `dcs.log` under `F23B_RADAR`.
 Radar missile launches, including stock AIM-120C, are blocked while the connection is off.
 MALICE, Block II, project HARM operation, radar upgrades and the 640 NM SA scale are also unavailable.
@@ -102,7 +100,7 @@ DCS 2.9.29.27468 users can retain the [September 29 release](https://github.com/
 Start DCS and select an **F-23B Quick Start** mission. It uses the Langley livery.
 Move MALICE from station 3 to station 2 in older missions.
 Check your Hornet bindings under **Controls → F-23B**. Use **Kneeboard On/Off** to view the card.
-Open the bundled [pilot guide](docs/PILOT_GUIDE.html) for this candidate. [Published v1.6 guide](https://github.com/Mile-High-Digital-Works/f23b-public/releases/download/v1.6/F-23B-v1.6-Pilot-Guide.html).
+Open the bundled [pilot guide](docs/PILOT_GUIDE.html). [Download the guide](https://github.com/Mile-High-Digital-Works/f23b-public/releases/download/v1.6.1/F-23B-v1.6.1-Pilot-Guide.html).
 Choose any supplied `F-23B |` livery in the mission editor or rearming menu.
 
 **Windows warns about the unsigned installer:** use the ZIP.

@@ -1,29 +1,29 @@
 # F-23B Black Widow II
 
 A fictional stealth fighter for DCS World, with the native Hornet cockpit, radar, datalink and SA page.
-The v1.6 release adds Retribution support, a kneeboard card and revised gear, flap and speedbrake drag.
+Version 1.6.1 updates DCS compatibility, preserves saved controls during migration and improves setup recovery.
 
-The private v1.6.1 candidate includes a flight reference card and an updated [pilot guide](docs/PILOT_GUIDE.html).
+The download includes a flight reference card and an updated [pilot guide](docs/PILOT_GUIDE.html).
 Its helper is re-pinned for DCS 2.9.33.31054.1. An earlier build passed short airborne checks. The updated flight bridge and control migration await a DCS check.
 
-Use the supplied private `F-23B-Retribution-08999f366907-Windows.zip` for the save repair. Its matching source is `F-23B-Retribution-08999f366907-source.zip`.
+The optional Retribution companion includes a save recovery fix.
 The published v1.6 companion can quit after a failed or cancelled save. See [campaign setup](docs/CAMPAIGNS.md) before opening an existing campaign.
 
 ![F-23B in DCS World](docs/images/f23b-exterior.jpg)
 
-## Download v1.6
+## Download v1.6.1
 
 Requires Windows and an installed, activated **DCS: F/A-18C Hornet**.
-The weapon and radar connection supports **DCS 2.9.32.30490**.
+The weapon and radar connection supports **DCS 2.9.33.31054.1**.
 **Multiplayer is untested. VR is untested.**
 
 | Method | Download |
 | --- | --- |
-| Copy and paste | [F-23B-v1.6.zip](https://github.com/Mile-High-Digital-Works/f23b-public/releases/download/v1.6/F-23B-v1.6.zip) |
-| Installer | [F-23B-v1.6-Setup.exe](https://github.com/Mile-High-Digital-Works/f23b-public/releases/download/v1.6/F-23B-v1.6-Setup.exe) |
+| Copy and paste | [F-23B-v1.6.1.zip](https://github.com/Mile-High-Digital-Works/f23b-public/releases/download/v1.6.1/F-23B-v1.6.1.zip) |
+| Installer | [F-23B-v1.6.1-Setup.exe](https://github.com/Mile-High-Digital-Works/f23b-public/releases/download/v1.6.1/F-23B-v1.6.1-Setup.exe) |
 
 Both options install identical aircraft, weapons, ten liveries and documentation.
-[Published pilot guide](https://github.com/Mile-High-Digital-Works/f23b-public/releases/download/v1.6/F-23B-v1.6-Pilot-Guide.html) · [Published companion](https://github.com/Mile-High-Digital-Works/f23b-public/releases/download/v1.6/F-23B-v1.6-Retribution-Windows.zip) · [Companion source](https://github.com/Mile-High-Digital-Works/f23b-public/releases/download/v1.6/F-23B-v1.6-Retribution-source.zip)
+[Published pilot guide](https://github.com/Mile-High-Digital-Works/f23b-public/releases/download/v1.6.1/F-23B-v1.6.1-Pilot-Guide.html) · [Published companion](https://github.com/Mile-High-Digital-Works/f23b-public/releases/download/v1.6.1/F-23B-Retribution-08999f366907-Windows.zip) · [Companion source](https://github.com/Mile-High-Digital-Works/f23b-public/releases/download/v1.6.1/F-23B-Retribution-08999f366907-source.zip)
 
 No separate Python installation is needed. Current installations change no DCS game files.
 

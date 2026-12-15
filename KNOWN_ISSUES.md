@@ -1,13 +1,13 @@
 # Known limitations
 
-**v1.6.1 candidate** — The weapons and radar connection targets DCS 2.9.33.31054.1. Short head-on controls passed for both missiles. Wider combat conditions remain unverified.
+**v1.6.1** — The weapons and radar connection targets DCS 2.9.33.31054.1. Short head-on controls passed for both missiles. Wider combat conditions remain unverified.
 The revised flight bridge, control migration, landing gear and exterior await a DCS check.
 
 ## Compatibility
 
 - **Multiplayer is untested. VR is untested.**
 - Windows and an installed, activated F/A-18C Hornet are required.
-- The candidate weapon and radar connection targets **DCS 2.9.33.31054.1**.
+- The weapon and radar connection targets **DCS 2.9.33.31054.1**.
 - The connection switches off on incompatible DCS builds. Check **Verify Install** or the `F23B_RADAR` entry in `dcs.log`.
 - Radar missile launches, including stock AIM-120C, are blocked while the connection is off.
 - MALICE, Block II, project HARM operation, radar upgrades and SA 640 are also unavailable.
@@ -31,7 +31,7 @@ The revised flight bridge, control migration, landing gear and exterior await a 
 ## Campaign saves
 
 The published v1.6 companion can quit after a failed or cancelled save.
-Use the supplied private `F-23B-Retribution-08999f366907-Windows.zip` for the save repair. Its matching source is `F-23B-Retribution-08999f366907-source.zip`.
+Use the supplied `F-23B-Retribution-08999f366907-Windows.zip` for the save repair. Its matching source is `F-23B-Retribution-08999f366907-source.zip`.
 Keep a separate backup. Follow [Campaign Setup](docs/CAMPAIGNS.md) to check a named copy before generating another mission.
 Offline save checks cannot confirm that a particular campaign will reopen.
 

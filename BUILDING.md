@@ -135,7 +135,7 @@ Repeat against the actual compiled EXE for fresh install, repair, removal, histo
 upgrades, matching manual adoption, modified manual refusal, and a mismatched DCS fixture.
 Packaging preserves the released aircraft bytes. A documentation-only package needs no new flight test.
 
-## v1.6.1 candidate
+## v1.6.1
 
 The helper targets DCS 2.9.33.31054.1. Its eight file hashes and native sites were checked against installed binaries and a stock-Hornet capture.
 Native unit checks and twenty captured-ranking scenarios pass. An earlier candidate passed short airborne checks. The revised flight bridge and control migration have offline checks only.
