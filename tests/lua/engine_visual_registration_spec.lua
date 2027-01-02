@@ -77,7 +77,47 @@ for group, arguments in pairs(light_contract) do
         if group == WOLALIGHT_STROBES then check(light.period == 1.2, "incorrect native strobe period") end
     end
 end
+
+local canopy = aircraft.mechanimations.Door0
+check(canopy[1].Sequence[1].C[1][2] == 38 and near(canopy[1].Sequence[1].C[1][4], 0.9), "canopy does not open")
+check(canopy[2].Sequence[1].C[1][2] == 38 and near(canopy[2].Sequence[1].C[1][4], 0), "canopy does not close")
+check(canopy[3].Transition[2] == "Bailout", "canopy has no ejection step")
+check(aircraft.mechanimations.BombBay, "bay sequence missing")
+
+local cold = aircraft.ColdStartDefaultControls
+for _, argument in ipairs({15, 16, 17, 18}) do check(cold[argument] == 0, "parked V-tail is not centered") end
+check(cold[11] == cold[12] and cold[11] == -0.5 * cold[9], "parked flaperons do not match full flap")
 print("OFFLINE PASS: registered project RCS and complete Hornet model-light contract")
+
+check(#aircraft.panelRadio == 2, "both cockpit radios need Mission Editor presets")
+for index, radio in ipairs(aircraft.panelRadio) do
+    check(#radio.channels == 20, "each radio needs 20 presets")
+    check(radio.channels[1].default == aircraft.HumanRadio.frequency,
+        "channel 1 must match the default group frequency")
+    check((radio.channels[1].connect == true) == (index == 1),
+        "only COMM 1 channel 1 follows the group frequency")
+    for number, channel in ipairs(radio.channels) do
+        local in_range = false
+        for _, band in ipairs(radio.range) do
+            in_range = in_range or (channel.default >= band.min and channel.default <= band.max)
+        end
+        check(in_range, "preset outside the radio range: " .. number)
+        check(channel.name == "Channel " .. number, "wrong preset name")
+    end
+end
+local properties = {}
+for _, property in ipairs(aircraft.AddPropAircraft) do properties[property.id] = property end
+local function datalink_callsign(callsign)
+    local unit = { callsign = callsign, unitId = 1 }
+    return properties.VoiceCallsignLabel.getDefault(unit) .. " "
+        .. properties.VoiceCallsignNumber.getDefault(unit)
+end
+check(datalink_callsign({ 1, 1, 1, name = "Enfield11" }) == "ED 11", "wrong callsign for Enfield 1-1")
+check(datalink_callsign({ 1, 2, 3, name = "Springfield23" }) == "SD 23", "wrong callsign for Springfield 2-3")
+check(datalink_callsign(104) == "FT 14", "wrong numeric callsign")
+check(datalink_callsign({ name = "Enfield" }) == "ED 11", "callsign without a number needs a default")
+check(datalink_callsign(nil) == "FT 11", "missing callsign needs a default")
+print("OFFLINE PASS: radio presets and datalink callsigns")
 
 local nozzles = aircraft.engines_nozzles
 check(type(nozzles) == "table", "engines_nozzles missing from the registered record")
@@ -169,8 +209,8 @@ check(left.pos[3] < 0 and right.pos[3] > 0
     and math.abs(math.abs(left.pos[3]) - math.abs(right.pos[3])) < 0.01,
     "left and right nozzle Z must follow their measured aperture centres")
 
-local expected_launch_methods = { [1] = 0, [3] = 1, [4] = 1, [6] = 1, [9] = 0 }
-for _, station in ipairs({ 1, 3, 4, 6, 9 }) do
+local expected_launch_methods = { [1] = 0, [2] = 1, [3] = 1, [4] = 1, [6] = 1, [7] = 1, [9] = 0 }
+for _, station in ipairs({ 1, 2, 3, 4, 6, 7, 9 }) do
     local pylon_record = aircraft.Pylons[station]
     check(type(pylon_record) == "table" and pylon_record[1] == station,
         "live bay station " .. station .. " is missing")

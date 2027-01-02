@@ -3,12 +3,13 @@
 #include <cstdint>
 #include <cstring>
 #include <string>
+#include "NativeBuild.h"
 
 namespace f23radar {
-// Independent MALICE and Block II through the native Hornet weapon path (DCS 2.9.33.31054.1).
+// Independent MALICE and Block II through the native Hornet weapon path (DCS 2.9.34.31370).
 // FA18C reads each station's wsType through the human payload interface (IwHumanPayload
 // vtable +0x98 station store, +0xa0 weapon inside a container). It then accepts only listed
-// stock missiles, for example the Sidewinder set at FA18C RVA 0x31b1d9 in 2.9.29.27468 (level4 22, 136, 143, 1007).
+// stock missiles, for example the Sidewinder set (level4 22, 136, 143, 1007).
 // The Hornet reads these types while its cockpit devices initialize, before any cockpit Lua script
 // runs. The F-23B ForceBridge loads the helper before forwarding its first native callback.
 // DLL-load notifications only record the image. Ordinary initialization installs the imports;
@@ -38,15 +39,10 @@ inline int projectWeaponKind(const char* text, size_t length) {
 constexpr uint16_t stockAim120B = 24, stockAim9X = 136, stockAgm88C = 65;
 constexpr uintptr_t payloadStationTypeSlot = 0x98, payloadContainerTypeSlot = 0xa0;
 constexpr uintptr_t payloadStationCountSlot = 0x1b8, payloadWeaponCountSlot = 0xd0;
-// FA18C import-table slots (2.9.33.31054.1, loaded image) that consume a wsType.
-constexpr uintptr_t importSetMissileData = 0x75af20;      // cockpit::MissileSight::setMissileData
-constexpr uintptr_t importDescriptorByType = 0x75c598;    // wGetAmmunitionDescriptorByType
-constexpr uintptr_t importSidewinderNew = 0x75b380;       // cockpit::eqSidewinderNew::eqSidewinderNew
-constexpr uintptr_t importCurrentPayload = 0x75ae58;      // cockpit::c_payload, verified against live export
-constexpr uintptr_t importLaunchZone = 0x75c3e0;           // Weapons.dll DLZ
-constexpr uintptr_t armamentVtable = 0x76c7c8, amraamSelectorVtable = 0x76c3d8;
+// The FA18C import-table slots that consume a wsType, and the stores management
+// vtables, are in NativeBuild.h.
 
-// The native station selection at 0x43d824 uses SMS+0xda14 to choose from
+// The native station selection at 0x43da64 uses SMS+0xda14 to choose from
 // the selector array at +0xded0. AMRAAM uses index 2.
 // The AMRAAM selector reads a signed index at +0x20 and a pair vector at +8.
 // Read the same pair without advancing the native selector.
@@ -121,14 +117,6 @@ inline bool sameMissileFamily(const WsType& type, const AliasPair& pair) {
     return type.level1 == 4 && type.level2 == 4 && type.level3 == pair.family;
 }
 
-// Native payload indices are zero-based. Only the three roof trapeze stations
-// (Hornet stations 2, 3 and 7) may drive a carrier, and only for the project
-// HARM; stock weapons and the A/A families never do.
-inline unsigned projectHarmBayBit(int kind, int nativeStation) {
-    if (kind != 3 || (nativeStation != 1 && nativeStation != 2 && nativeStation != 6)) return 0;
-    return 1u << (nativeStation + 1);
-}
-
 // Project level4 -> stock level4, or 0 when the type is not a project missile.
 inline uint16_t stockFor(const WsType& type, const AliasPair* pairs, int count) {
     for (int i = 0; i < count; ++i)
@@ -151,21 +139,6 @@ inline WsType withLevel4(const void* type, uint16_t level4) {
     WsType out;
     std::memcpy(&out, type, sizeof(out));
     out.level4 = level4;
-    return out;
-}
-
-// MSVC/ED basic_string<char> layout: 16-byte buffer or pointer, size, capacity.
-struct EdString {
-    union { char buffer[16]; const char* pointer; };
-    size_t size, capacity;
-};
-static_assert(sizeof(EdString) == 32, "ed::basic_string<char> is 32 bytes");
-
-inline EdString edString(const char* text) {
-    EdString out{};
-    out.size = std::strlen(text);
-    if (out.size <= 15) { std::memcpy(out.buffer, text, out.size); out.capacity = 15; }
-    else { out.pointer = text; out.capacity = out.size; }
     return out;
 }
 }

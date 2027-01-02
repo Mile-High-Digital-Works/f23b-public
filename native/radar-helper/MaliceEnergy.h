@@ -1,15 +1,12 @@
 // SPDX-License-Identifier: MIT
 #pragma once
 #include "MissileProfile.h"
+#include "NativeBuild.h"
 #include <algorithm>
 #include <string>
 
 namespace f23radar {
-constexpr uintptr_t guidanceVtable = 0x3e5678, engineVtable = 0x3d7af0;
-constexpr uintptr_t guidanceSimulate = 0x2f3680, engineSimulate = 0x1afd20;
-constexpr uintptr_t engineSwitch = 0x1afdd0, loftEntry = 0x2ed4a0;
-// wWCSE_AMRAAM vtable (export ??_7wWCSE_AMRAAM@@6B@) and simulate (export ?simulate@wWCSE_AMRAAM@@UEAANN@Z).
-constexpr uintptr_t wcseVtable = 0x3e7e78, wcseSimulate = 0x32de70;
+// The WeaponBlocks and blocksim addresses are in NativeBuild.h.
 constexpr double delayedMarch = 1e9;
 constexpr const char* controllerRunHash = "f4f764748943e476d4e9f0ddce22c2ed59b0ef4e796b4dda6bec11fe2ae74355";
 
@@ -49,7 +46,7 @@ int planEnergy(void* malice, void* stock, uintptr_t wb, uintptr_t bs,
         auto controller = schemeBlock(malice, offset, "controller", access);
         if (!access(boost, 0x88, false) || !access(march, 0x88, false)
             || !access(controller, 0xae8, false)) return -31;
-        if (profileField<uintptr_t>(controller, 0) != bs+0x97968
+        if (profileField<uintptr_t>(controller, 0) != bs+controllerDescriptorVtable
             || profileField<double>(boost, 0x60) != 386.97363760 || profileField<double>(boost, 0x80) != 15.6
             || profileField<double>(march, 0x60) != 77.39472752 || profileField<double>(march, 0x80) != 17.55)
             return -32;
@@ -108,8 +105,8 @@ struct EnergyState {
     double climbAge = -1, climbAltitude = 0, climbSine = 0;
     double closingAge = -1, closingRange = 0, closing = 0;
     bool hasClosingRate = false;
-    bool fired = false, loftPlanned = false, loftStopped = false, loftReported = false, ceilingReported = false;
-    bool withheld = false, withheldReported = false;
+    bool fired = false, loftPlanned = false, loftStopped = false;
+    bool withheld = false;
     // Closing speed from the believed range, over windows of 0.25 s or more.
     void track(double age, double range) {
         if (!(range > 0) || !std::isfinite(range) || !std::isfinite(age)) return;
@@ -172,12 +169,6 @@ struct EnergyState {
         const double x = std::clamp((range-loftEnd)/15000, 0.0, 1.0);
         return nativeOmega*loftGain*x*x*(3-2*x);
     }
-};
-
-// Count every switch call made by this helper. Native controller actions are outside this count.
-struct EnergyActions {
-    unsigned long long malice = 0, stock = 0;
-    void record(bool maliceDescriptor) { if (maliceDescriptor) ++malice; else ++stock; }
 };
 
 // Change the audited numeric constant in a dumped function, never the Lua VM's memory layout.

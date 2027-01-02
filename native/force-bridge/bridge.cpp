@@ -11,25 +11,17 @@
 #include "sdk_adapter.hpp"
 #include "propulsion.hpp"
 #include "steering.hpp"
-#include "telemetry.hpp"
-#ifdef F23B_DAMAGE_LOGGER
-#include "damage_logger.hpp"
+#ifdef F23B_ENGINEERING
+#include "flight_test_recorder.hpp"
+
+namespace {
+f23b::bridge::FlightTestRecorder flight_test;
+std::array<double, 3> contact_vertical_force{};
+}
 #endif
 #ifdef F23B_INDEPENDENT_CORE
 #include "bridge_context.hpp"
 #include "tuning_runtime.hpp"
-#ifdef F23B_DEVELOPMENT_HOOKS
-void load_core_tuning_at_start() {
-    wchar_t path[32768]{};
-    const auto override_length=GetEnvironmentVariableW(L"F23B_SAVED_GAMES",path,32768);
-    if(override_length>0&&override_length<32768) {
-        f23b::flight_core::load_development_tuning(std::filesystem::path(path));return;
-    }
-    const auto length=GetEnvironmentVariableW(L"USERPROFILE",path,32768);
-    if(length>0&&length<32768)
-        f23b::flight_core::load_development_tuning(std::filesystem::path(path)/L"Saved Games"/L"DCS");
-}
-#endif
 #endif
 
 // Only documented, typed SDK inputs are dispatched to both implementations.
@@ -39,40 +31,56 @@ template<class... Args, void(*Own)(Args...)>
 struct Both<Own> {
     static inline void(*native)(Args...){};
     static void invoke(Args... args) {
-#if defined(F23B_INDEPENDENT_CORE) && defined(F23B_DEVELOPMENT_HOOKS)
+        native(args...); Own(args...);
+#ifdef F23B_ENGINEERING
         if constexpr(sizeof...(Args)==0) {
-            if constexpr(Own==&own_ed_fm_cold_start||Own==&own_ed_fm_hot_start||Own==&own_ed_fm_hot_start_in_air)
-                load_core_tuning_at_start();
+            if constexpr(Own==&own_ed_fm_cold_start || Own==&own_ed_fm_hot_start || Own==&own_ed_fm_hot_start_in_air) {
+                contact_vertical_force.fill(0.);
+                flight_test.start();
+            } else if constexpr(Own==&own_ed_fm_release) {
+                flight_test.stop();
+            }
         }
 #endif
-        native(args...); Own(args...);
     }
 };
 
 namespace {
+// Only the F-23B adapter recognizes the optional recovery binding.
+void command_callback(int command, float value) {
+    if (command == kCenterAxesCommand) {
+        if (center_axes_pressed(value)) {
+            // Release held pedal keys before the adapter forgets them. Neutralize
+            // steering at its input so the host still controls free-caster motion.
+            const auto send = Both<&own_ed_fm_set_command>::native;
+            if (runtime.native_pedal_keys[0]) send(202, 1.f);
+            if (runtime.native_pedal_keys[1]) send(204, 1.f);
+            send(2003, 0.f);
+            send(1034, 1.f); // Stop keyboard throttle movement, keep both levers.
+        }
+        own_ed_fm_set_command(command, value);
+        return;
+    }
+    Both<&own_ed_fm_set_command>::invoke(command, value);
+}
+
 decltype(&own_ed_fm_configure) native_configure{};
 decltype(&own_ed_fm_get_param) native_parameter{};
 decltype(&own_ed_fm_simulate) native_simulate{};
 decltype(&own_ed_fm_get_internal_fuel) native_fuel{};
 decltype(&own_ed_fm_set_draw_args_v2) native_draw{};
 decltype(&own_ed_fm_get_shake_amplitude) native_shake{};
-std::array<float, 3> last_native_gear_draw{};
 void(*native_damage)(int,double){};
 void(*native_repair)(){};
-double damage_bridge_time{};
 void damage_callback(int element,double integrity) {
     f23b::flight_core::sdk_damage.set(element,integrity);
-#ifdef F23B_DAMAGE_LOGGER
-    f23b::bridge::damage::emit_and_forward(damage_bridge_time,element,integrity,native_damage);
-#else
     if(native_damage)native_damage(element,integrity);
-#endif
 }
 void repair_callback() {
     if(native_repair)native_repair();
     f23b::flight_core::sdk_damage={};
 }
-std::array<double, 3> contact_vertical_force{};
+
 
 double ground_speed() {
     const auto& v = runtime.body.velocity_body_m_s;
@@ -92,7 +100,9 @@ void configure_bridge(const char* path) {
 
 decltype(&own_ed_fm_suspension_feedback) native_suspension{};
 void suspension_feedback(int index, const ed_fm_suspension_info* info) {
+#ifdef F23B_ENGINEERING
     if (info && index >= 0 && index < 3) contact_vertical_force[index] = info->acting_force[1];
+#endif
     own_ed_fm_suspension_feedback(index, info);
     native_suspension(index, info);
 }
@@ -107,7 +117,6 @@ void draw_native(float* arguments, std::size_t count) {
     restore_native_flap(9,runtime.input.flap_extension.right,runtime.last_drawn_flaps.right);
     restore_native_flap(10,runtime.input.flap_extension.left,runtime.last_drawn_flaps.left);
     native_draw(arguments, count);
-    if (arguments && count > 5) last_native_gear_draw = {arguments[0], arguments[5], arguments[3]};
     // The exported nosewheel points 90 degrees left at argument +1.
     // Use the suspension's actual steering angle. The host owns free-caster motion.
     if (arguments && count > 2 && native_parameter
@@ -126,19 +135,29 @@ void draw_native(float* arguments, std::size_t count) {
     };
     read_surface(9,runtime.input.flap_extension.right,0.);
     read_surface(10,runtime.input.flap_extension.left,0.);
-    // Preserve native leading-edge scheduling, including any negative travel.
-    read_surface(13,runtime.leading_edge.right,-1.);
-    read_surface(14,runtime.leading_edge.left,-1.);
+    // Preserve native leading-edge scheduling. The Hornet leading edge rises only
+    // 3 degrees at -1, but this exterior rises 31. Stop at the same 3 degrees.
+    constexpr double leading_edge_up_limit=-3./31.1;
+    read_surface(13,runtime.leading_edge.right,leading_edge_up_limit);
+    read_surface(14,runtime.leading_edge.left,leading_edge_up_limit);
     // Hornet exterior argument 21 is the deployed speedbrake fraction.
     // Read it after the native draw callback so automatic retraction also removes drag.
     constexpr std::size_t speedbrake_argument = 21;
-    runtime.input.speedbrake = arguments && count > speedbrake_argument
-        ? std::clamp(finite_or(arguments[speedbrake_argument]), 0.0, 1.0) : 0.0;
+    const bool has_brake = arguments && count > speedbrake_argument;
+    runtime.speedbrake_missing = !has_brake || !std::isfinite(arguments[speedbrake_argument]);
+    if (!runtime.speedbrake_missing) {
+        runtime.input.speedbrake = std::clamp(double(arguments[speedbrake_argument]), 0.0, 1.0);
+        runtime.speedbrake_gap_s = 0.;
+    }
+    if (has_brake) arguments[speedbrake_argument] = static_cast<float>(runtime.input.speedbrake);
     if (arguments) write_control_arguments(count, [&](std::size_t index, float value) {
         arguments[index] = value;
     });
     if(arguments && count>9)runtime.last_drawn_flaps.right=arguments[9];
     if(arguments && count>10)runtime.last_drawn_flaps.left=arguments[10];
+#ifdef F23B_ENGINEERING
+    flight_test.draw(arguments,count);
+#endif
 }
 
 double shake_for_active_forces() {
@@ -147,8 +166,25 @@ double shake_for_active_forces() {
     return runtime.body.weight_on_wheels ? native_shake() : own_ed_fm_get_shake_amplitude();
 }
 
+// The diagnostic flag covers differential braking. Keep the separate raw
+// moments in the ground recorder and leave actual tire forces with DCS.
+bool native_wheel_braking() {
+    const double left = native_parameter(ED_FM_SUSPENSION_1_RELATIVE_BRAKE_MOMENT);
+    const double right = native_parameter(ED_FM_SUSPENSION_2_RELATIVE_BRAKE_MOMENT);
+#ifdef F23B_ENGINEERING
+    flight_test.brakes(left,right);
+#endif
+    return finite_or(left) > 0.1 || finite_or(right) > 0.1;
+}
+
 void simulate_native_engines(double dt) {
     native_simulate(dt);
+    // Absorb a short draw-data dropout. A valid zero retracts immediately.
+    // Only an explicit invalid sample starts the grace interval.
+    if (runtime.speedbrake_missing && std::isfinite(dt) && dt > 0.) {
+        runtime.speedbrake_gap_s += dt;
+        if (runtime.speedbrake_gap_s >= .2) runtime.input.speedbrake = 0.;
+    }
     runtime.internal_fuel_kg = std::max(0.0, native_fuel());
     // Scale the existing full-gear drag by the three native extension fractions.
     // A stuck leg contributes drag even if the other two have retracted.
@@ -166,15 +202,12 @@ void simulate_native_engines(double dt) {
     }
     runtime.input.gear_extension = (gear_positions[0] + gear_positions[1] + gear_positions[2]) / 3.0;
     runtime.input.main_gear_left_minus_right = valid_main_positions ? gear_positions[1] - gear_positions[2] : 0.0;
-    runtime.input.wheel_brake = native_parameter(ED_FM_SUSPENSION_1_RELATIVE_BRAKE_MOMENT) > 0.1;
+    runtime.input.wheel_brake = native_wheel_braking();
     // Native engines own spool, combustion and base fuel burn. The independent
     // core supplies aerodynamics/FCS. Thrust-linked extra burn is applied below.
     runtime.input.engine_left_running = false;
     runtime.input.engine_right_running = false;
     own_ed_fm_simulate(dt);
-#ifdef F23B_DEVELOPMENT_HOOKS
-    const auto aerodynamic_output = runtime.output;
-#endif
     std::array<double, 2> thrust{}, flow{};
     for (std::size_t i = 0; i < 2; ++i) {
         const auto base = i == 0 ? ED_FM_ENGINE_1_RPM : ED_FM_ENGINE_2_RPM;
@@ -201,50 +234,12 @@ void simulate_native_engines(double dt) {
             Both<&own_ed_fm_refueling_add_fuel>::native(-amount);
         runtime.internal_fuel_kg=std::max(0.,native_fuel());
     }
-    static double time = 0.0;
-    time += dt;
-    damage_bridge_time=time;
-#ifdef F23B_DEVELOPMENT_HOOKS
-    static double last = -1.0;
-    if (time - last >= 0.05) {
-        last = time;
-        record_fit_sample(time, dt, aerodynamic_output);
-        wchar_t path[2048]{};
-        const auto length = GetEnvironmentVariableW(L"F23B_FORCE_BRIDGE_STATE", path, 2048);
-        if (length > 0 && length < 2048) {
-            std::ofstream out(std::filesystem::path(path), std::ios::app);
-            out << std::setprecision(12) << time << ',' << runtime.mass.mass_kg << ','
-                << native_fuel() << ',' << thrust[0] << ',' << thrust[1] << ','
-                << runtime.output.engines[0].thrust_n << ',' << runtime.output.engines[1].thrust_n << ','
-                << flow[0] << ',' << flow[1] << ',' << runtime.output.force_n.x << ','
-                << native_parameter(ED_FM_ENGINE_1_RELATED_RPM) << ','
-                << native_parameter(ED_FM_ENGINE_2_RELATED_RPM) << '\n';
-        }
-        const auto mechanics_length = GetEnvironmentVariableW(L"F23B_FORCE_BRIDGE_MECHANICS", path, 2048);
-        if (mechanics_length > 0 && mechanics_length < 2048) {
-            std::ofstream out(std::filesystem::path(path), std::ios::app);
-            out << std::setprecision(12) << time << ','
-                << native_parameter(ED_FM_SUSPENSION_0_GEAR_POST_STATE) << ','
-                << native_parameter(ED_FM_SUSPENSION_1_GEAR_POST_STATE) << ','
-                << native_parameter(ED_FM_SUSPENSION_2_GEAR_POST_STATE) << ','
-                << last_native_gear_draw[0] << ',' << last_native_gear_draw[1] << ',' << last_native_gear_draw[2] << ','
-                << runtime.suspension_compression[0] << ',' << runtime.suspension_compression[1] << ',' << runtime.suspension_compression[2] << ','
-                << contact_vertical_force[0] << ',' << contact_vertical_force[1] << ',' << contact_vertical_force[2] << ','
-                << native_parameter(ED_FM_SUSPENSION_0_WHEEL_YAW) << '\n';
-        }
-        const auto ground_length = GetEnvironmentVariableW(L"F23B_FORCE_BRIDGE_GROUND", path, 2048);
-        if (ground_length > 0 && ground_length < 2048) {
-            std::ofstream out(std::filesystem::path(path), std::ios::app);
-            out << std::setprecision(12) << time << ',' << runtime.body.weight_on_wheels << ','
-                << runtime.body.sideslip_rad << ',' << runtime.body.angular_rate_rad_s.y << ','
-                << runtime.output.moment_n_m.y << ',' << runtime.output.force_n.x << ','
-                << native_parameter(ED_FM_SUSPENSION_1_RELATIVE_BRAKE_MOMENT) << ','
-                << native_parameter(ED_FM_SUSPENSION_2_RELATIVE_BRAKE_MOMENT) << ','
-                << contact_vertical_force[0] << ',' << contact_vertical_force[1] << ','
-                << contact_vertical_force[2] << ','
-                << native_parameter(ED_FM_SUSPENSION_0_WHEEL_YAW) << ','
-                << thrust[0] << ',' << thrust[1] << '\n';
-        }
+#ifdef F23B_ENGINEERING
+    if (flight_test.due(dt)) {
+        const double raw = native_parameter(ED_FM_SUSPENSION_0_WHEEL_YAW);
+        flight_test.sample(runtime,gear_positions,contact_vertical_force,flow,raw,
+            f23b::bridge::nose_wheel_yaw(raw,ground_speed()),
+            native_parameter(ED_FM_SUSPENSION_0_WHEEL_SELF_ATTITUDE));
     }
 #endif
 }
@@ -292,7 +287,10 @@ FARPROC f23b_select_callback(const char* name, FARPROC original) {
     INPUT(ed_fm_set_current_mass_state)
     INPUT(ed_fm_set_current_state)
     INPUT(ed_fm_set_current_state_body_axis)
-    INPUT(ed_fm_set_command)
+    if (std::strcmp(name, "ed_fm_set_command") == 0) {
+        Both<&own_ed_fm_set_command>::native = reinterpret_cast<decltype(&own_ed_fm_set_command)>(original);
+        return reinterpret_cast<FARPROC>(&command_callback);
+    }
     INPUT(ed_fm_set_internal_fuel)
     INPUT(ed_fm_refueling_add_fuel)
     INPUT(ed_fm_unlimited_fuel)

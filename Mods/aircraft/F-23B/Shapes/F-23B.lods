@@ -1,6 +1,7 @@
 model = {
 	lods = {
-		{"F-23B-visual.edm", 50000.0};
+		{"F-23B-visual.edm", 1500.0};
+		{"F-23B-distant.edm", 50000.0};
 	};
 	-- Measured F-23 wheel contact and airframe collision lines.
 	-- The contact mesh supplies wheel and airframe collision geometry.

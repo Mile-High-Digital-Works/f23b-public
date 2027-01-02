@@ -4,7 +4,7 @@
 -- Hornet as its AIM-9X store, F-23B player only.
 -- Baseline: ED's stock AIM-9X definition (mass, diameter, drag and lift inputs, warhead).
 -- Visual: project-original charcoal-grey mesh; stock overall length and diameter only.
--- Project decisions of October 9, each a stated rule and not a copy of another mod's values:
+-- Project values:
 --   motor: 48.5 kg of propellant over 7 s at 262 s specific impulse;
 --   airframe: stock 55 g x 1.3; 1.57 rad incidence while the motor burns; 0.5 s control delay;
 --   seeker and fuze: stock 25 km reference x 1.2; stock 8 m fuze x 1.25; flare rejection in the helper;
@@ -21,7 +21,7 @@ local SHAPE = "F23B_AIM9X_BLOCKII"
 local weapon = {
     category = CAT_AIR_TO_AIR, name = "F23B_AIM9X_BLOCKII",
     model = SHAPE,
-    user_name = _("AIM-9X Block II (F-23B project-defined)"),
+    user_name = _("AIM-9X Block II"),
     display_name_short = "AIM-9XII",
     wsTypeOfWeapon = {4, 4, 7, WSTYPE_PLACEHOLDER},
     Escort = 0, Head_Type = 1, sigma = {1, 1, 1},

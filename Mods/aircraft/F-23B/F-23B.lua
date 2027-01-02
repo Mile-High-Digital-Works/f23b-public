@@ -18,6 +18,64 @@ local function link16_stn(unit)
     return digits[5] .. digits[4] .. digits[3] .. digits[2] .. digits[1]
 end
 
+-- Mission Editor datalink callsign: first and last letter of the flight name plus
+-- its number, so Enfield 1-1 becomes ED 11. Numeric callsigns keep the FT label.
+local function callsign_name(unit)
+    local callsign = unit and unit.callsign
+    if type(callsign) == "table" then callsign = callsign.name end
+    return tostring(callsign or "")
+end
+
+-- Position after the leading letters. Uses only string functions that DCS's own
+-- aircraft files call, because the aircraft database environment omits some.
+local function letters_end(name)
+    for i = 1, #name do
+        local c = string.byte(name, i)
+        if not ((c >= 65 and c <= 90) or (c >= 97 and c <= 122)) then return i end
+    end
+    return #name + 1
+end
+
+local function datalink_label(unit)
+    local name = callsign_name(unit)
+    local last = letters_end(name) - 1
+    if last < 1 then return "FT" end
+    return string.upper(string.sub(name, 1, 1) .. string.sub(name, last, last))
+end
+
+local function datalink_number(unit)
+    local name = callsign_name(unit)
+    local number = string.sub(name, letters_end(name))
+    if number == "" then return "11" end
+    return string.sub(number, 1, 1) .. string.sub(number, -1)
+end
+
+local function radio_ranges()
+    return {
+        { min = 30.0, max = 87.995, modulation = MODULATION_FM },
+        { min = 118.0, max = 135.995, modulation = MODULATION_AM },
+        { min = 136.0, max = 155.995, modulation = MODULATION_AM_AND_FM, modulationDef = MODULATION_FM },
+        { min = 156.0, max = 173.995, modulation = MODULATION_FM },
+        { min = 225.0, max = 399.975, modulation = MODULATION_AM_AND_FM, modulationDef = MODULATION_AM }
+    }
+end
+
+-- Default MHz for channels 1 to 20, the same as the Hornet radios in this cockpit.
+local radio_presets = {
+    305, 264, 265, 256, 254, 250, 270, 257, 255, 262,
+    259, 268, 269, 260, 263, 261, 267, 251, 253, 266
+}
+
+-- Channel 1 of COMM 1 follows the group frequency set in the Mission Editor.
+local function comm_radio(name, follows_group)
+    local channels = {}
+    for number, frequency in ipairs(radio_presets) do
+        channels[number] = { name = _("Channel " .. number), default = frequency }
+    end
+    if follows_group then channels[1].connect = true end
+    return { name = name, range = radio_ranges(), channels = channels }
+end
+
 local function hornet_nozzle(position)
     local profile = visual.engine_effects
     return {
@@ -34,6 +92,24 @@ local function hornet_nozzle(position)
 end
 
 local nozzle_origins = (visual.engine_effects and visual.engine_effects.origins) or visual.engines
+
+-- The GBU-32 is too wide for the outboard trapeze spacing. It hangs 0.10 m further
+-- inboard and needs the centre trapeze and both door mounts empty.
+local LARGE_BOMBS = { "{GBU_32_V_2B}" }
+local DOOR_MISSILES = { "{F23B-AIM424-MALICE}", "{40EF17B7-F508-45de-8566-6FFECC0C1AB8}" }
+local large_bomb_exclusions = {
+    { station = 2, loadout = { "{F23B-AGM88G}", "{GBU-38}",
+        "{F23B-AIM424-MALICE}", "{40EF17B7-F508-45de-8566-6FFECC0C1AB8}" } },
+    { station = 4, loadout = DOOR_MISSILES },
+    { station = 6, loadout = DOOR_MISSILES },
+}
+local function without_large_bombs(store)
+    store.forbidden = store.forbidden or {}
+    for _, station in ipairs({ 3, 7 }) do
+        store.forbidden[#store.forbidden + 1] = { station = station, loadout = LARGE_BOMBS }
+    end
+    return store
+end
 
 local aircraft = {
     Name = "F-23B",
@@ -86,8 +162,9 @@ local aircraft = {
     thrust_sum_ab = 39160,
     flaps_maneuver = 0.5,
     stores_number = 10,
-    IR_emission_coeff = 0.75,
-    IR_emission_coeff_ab = 4.0,
+    -- Low-observable heat signature. The stock Hornet uses 0.75 and 4.0.
+    IR_emission_coeff = 0.25,
+    IR_emission_coeff_ab = 0.5,
     has_speedbrake = true,
     has_afteburner = true,
     has_differential_stabilizer = true,
@@ -168,14 +245,12 @@ local aircraft = {
         editable = true,
         minFrequency = 30.0,
         maxFrequency = 399.975,
-        rangeFrequency = {
-            { min = 30.0, max = 87.995, modulation = MODULATION_FM },
-            { min = 118.0, max = 135.995, modulation = MODULATION_AM },
-            { min = 136.0, max = 155.995, modulation = MODULATION_AM_AND_FM, modulationDef = MODULATION_FM },
-            { min = 156.0, max = 173.995, modulation = MODULATION_FM },
-            { min = 225.0, max = 399.975, modulation = MODULATION_AM_AND_FM, modulationDef = MODULATION_AM }
-        },
+        rangeFrequency = radio_ranges(),
         modulation = MODULATION_AM
+    },
+    panelRadio = {
+        comm_radio(_("COMM 1: ARC-210"), true),
+        comm_radio(_("COMM 2: ARC-210"), false)
     },
     TACAN_AA = true,
     passivCounterm = {
@@ -212,8 +287,10 @@ local aircraft = {
             playerOnly = true,
             arg = 509
         },
-        { id = "VoiceCallsignLabel", control = "editbox", label = _("Voice Callsign Label"), defValue = "FT" },
-        { id = "VoiceCallsignNumber", control = "editbox", label = _("Voice Callsign Number"), defValue = "11" },
+        { id = "VoiceCallsignLabel", control = "editbox", label = _("Voice Callsign Label"),
+          getDefault = datalink_label, playerOnly = false },
+        { id = "VoiceCallsignNumber", control = "editbox", label = _("Voice Callsign Number"),
+          getDefault = datalink_number, playerOnly = false },
         { id = "STN_L16", control = "editbox", label = _("STN"),
           getDefault = link16_stn, playerOnly = false }
     },
@@ -312,6 +389,9 @@ local aircraft = {
             { CLSID = "<CLEAN>" },
             { CLSID = "{F23B-AIM9X-BLOCKII}",
               attach_point_position = { -0.02, -0.043, 0.0 },
+              Cx_gain_empty = 0.0, Cx_gain_item = 0 },
+            { CLSID = "{5CE2FF2A-645A-4197-B48D-8720AC69394F}",
+              attach_point_position = { -0.02, -0.043, 0.0 },
               Cx_gain_empty = 0.0, Cx_gain_item = 0 }
         }),
         -- Centre roof trapeze.
@@ -320,22 +400,22 @@ local aircraft = {
             eject_dir = { 0.0, -1.0, 0.0 }
         }, {
             { CLSID = "<CLEAN>" },
-            { CLSID = "{F23B-AGM88G}",
+            without_large_bombs({ CLSID = "{F23B-AGM88G}",
               attach_point_position = { 0.15, -0.06, 0.0 },
-              Cx_gain_empty = 0.0, Cx_gain_item = 0 },
-            { CLSID = "{B06DD79A-F21E-4EB9-BD9D-AB3844618C93}",
-              attach_point_position = { 0.15, -0.06, 0.0 },
-              Cx_gain_empty = 0.0, Cx_gain_item = 0 },
-            { CLSID = "{F23B-AIM424-MALICE}",
+              Cx_gain_empty = 0.0, Cx_gain_item = 0 }),
+            without_large_bombs({ CLSID = "{GBU-38}",
+              attach_point_position = { 0.30, -0.13, 0.0 },
+              Cx_gain_empty = 0.0, Cx_gain_item = 0 }),
+            without_large_bombs({ CLSID = "{F23B-AIM424-MALICE}",
               attach_point_position = { 0.15, -0.095, 0.0 },
               forbidden = {
                   { station = 4, loadout = { "{40EF17B7-F508-45de-8566-6FFECC0C1AB8}" } },
                   { station = 6, loadout = { "{40EF17B7-F508-45de-8566-6FFECC0C1AB8}" } },
               },
-              Cx_gain_empty = 0.0, Cx_gain_item = 0 },
-            { CLSID = "{40EF17B7-F508-45de-8566-6FFECC0C1AB8}",
+              Cx_gain_empty = 0.0, Cx_gain_item = 0 }),
+            without_large_bombs({ CLSID = "{40EF17B7-F508-45de-8566-6FFECC0C1AB8}",
               attach_point_position = { 0.15, -0.085, 0.0 },
-              Cx_gain_empty = 0.0, Cx_gain_item = 0 }
+              Cx_gain_empty = 0.0, Cx_gain_item = 0 })
         }),
         -- Port roof trapeze.
         pylon(3, 1, 3.15, -1.16, -0.38, {
@@ -346,8 +426,12 @@ local aircraft = {
             { CLSID = "{F23B-AGM88G}",
               attach_point_position = { 0.15, -0.06, 0.0 },
               Cx_gain_empty = 0.0, Cx_gain_item = 0 },
-            { CLSID = "{B06DD79A-F21E-4EB9-BD9D-AB3844618C93}",
-              attach_point_position = { 0.15, -0.06, 0.0 },
+            { CLSID = "{GBU-38}",
+              attach_point_position = { 0.30, -0.11, 0.0 },
+              Cx_gain_empty = 0.0, Cx_gain_item = 0 },
+            { CLSID = "{GBU_32_V_2B}",
+              attach_point_position = { 0.15, -0.18, 0.10 },
+              forbidden = large_bomb_exclusions,
               Cx_gain_empty = 0.0, Cx_gain_item = 0 }
         }),
         -- Port door mount. The connector is at the MALICE centre and moves with the door.
@@ -356,16 +440,16 @@ local aircraft = {
             eject_dir = { 0.0, -1.0, 0.0 }
         }, {
             { CLSID = "<CLEAN>" },
-            { CLSID = "{F23B-AIM424-MALICE}",
+            without_large_bombs({ CLSID = "{F23B-AIM424-MALICE}",
               attach_point_position = { 0.0, 0.0, 0.0 },
               forbidden = {
                   { station = 2, loadout = { "{40EF17B7-F508-45de-8566-6FFECC0C1AB8}" } },
                   { station = 6, loadout = { "{40EF17B7-F508-45de-8566-6FFECC0C1AB8}" } },
               },
-              Cx_gain_empty = 0.0, Cx_gain_item = 0 },
-            { CLSID = "{40EF17B7-F508-45de-8566-6FFECC0C1AB8}",
+              Cx_gain_empty = 0.0, Cx_gain_item = 0 }),
+            without_large_bombs({ CLSID = "{40EF17B7-F508-45de-8566-6FFECC0C1AB8}",
               attach_point_position = { 0.58, -0.02, 0.0 },
-              Cx_gain_empty = 0.0, Cx_gain_item = 0 }
+              Cx_gain_empty = 0.0, Cx_gain_item = 0 })
         }),
         pylon(5, 2, 0.0, 0.0, 0.0, {
             connector = "disable", DisplayName = _("UNUSED")
@@ -378,16 +462,16 @@ local aircraft = {
             eject_dir = { 0.0, -1.0, 0.0 }
         }, {
             { CLSID = "<CLEAN>" },
-            { CLSID = "{F23B-AIM424-MALICE}",
+            without_large_bombs({ CLSID = "{F23B-AIM424-MALICE}",
               attach_point_position = { 0.0, 0.0, 0.0 },
               forbidden = {
                   { station = 2, loadout = { "{40EF17B7-F508-45de-8566-6FFECC0C1AB8}" } },
                   { station = 4, loadout = { "{40EF17B7-F508-45de-8566-6FFECC0C1AB8}" } },
               },
-              Cx_gain_empty = 0.0, Cx_gain_item = 0 },
-            { CLSID = "{40EF17B7-F508-45de-8566-6FFECC0C1AB8}",
+              Cx_gain_empty = 0.0, Cx_gain_item = 0 }),
+            without_large_bombs({ CLSID = "{40EF17B7-F508-45de-8566-6FFECC0C1AB8}",
               attach_point_position = { 0.58, -0.02, 0.0 },
-              Cx_gain_empty = 0.0, Cx_gain_item = 0 }
+              Cx_gain_empty = 0.0, Cx_gain_item = 0 })
         }),
         -- Starboard roof trapeze.
         pylon(7, 1, 3.15, -1.16, 0.38, {
@@ -398,8 +482,12 @@ local aircraft = {
             { CLSID = "{F23B-AGM88G}",
               attach_point_position = { 0.15, -0.06, 0.0 },
               Cx_gain_empty = 0.0, Cx_gain_item = 0 },
-            { CLSID = "{B06DD79A-F21E-4EB9-BD9D-AB3844618C93}",
-              attach_point_position = { 0.15, -0.06, 0.0 },
+            { CLSID = "{GBU-38}",
+              attach_point_position = { 0.30, -0.11, 0.0 },
+              Cx_gain_empty = 0.0, Cx_gain_item = 0 },
+            { CLSID = "{GBU_32_V_2B}",
+              attach_point_position = { 0.15, -0.18, -0.10 },
+              forbidden = large_bomb_exclusions,
               Cx_gain_empty = 0.0, Cx_gain_item = 0 }
         }),
         pylon(8, 2, 0.0, 0.0, 0.0, {
@@ -414,6 +502,9 @@ local aircraft = {
             { CLSID = "<CLEAN>" },
             { CLSID = "{F23B-AIM9X-BLOCKII}",
               attach_point_position = { -0.02, -0.047, 0.0 },
+              Cx_gain_empty = 0.0, Cx_gain_item = 0 },
+            { CLSID = "{5CE2FF2A-645A-4197-B48D-8720AC69394F}",
+              attach_point_position = { -0.02, -0.047, 0.0 },
               Cx_gain_empty = 0.0, Cx_gain_item = 0 }
         }),
         pylon(10, 2, 0.0, 0.0, 0.0, {
@@ -422,10 +513,12 @@ local aircraft = {
             { CLSID = "<CLEAN>" }
         })
     },
-    -- SEAD is for the HARM bay. A mission load resets a group task not in this list to CAP.
+    -- SEAD is for the HARM bay; the strike tasks are for the internal bombs.
+    -- A mission load resets a group task not in this list to CAP.
     Tasks = {
         aircraft_task(CAP), aircraft_task(Escort), aircraft_task(FighterSweep),
-        aircraft_task(Intercept), aircraft_task(SEAD)
+        aircraft_task(Intercept), aircraft_task(SEAD), aircraft_task(CAS),
+        aircraft_task(GroundAttack), aircraft_task(PinpointStrike), aircraft_task(RunwayAttack)
     },
     DefaultTask = aircraft_task(CAP),
 
@@ -507,6 +600,21 @@ local aircraft = {
     }),
 
     mechanimations = {
+        -- Same canopy steps and timing as the DCS default and the stock Hornet.
+        Door0 = {
+            {
+                Sequence = { { C = { { "Arg", 38, "to", 0.9, "in", 9.0 } } } },
+                Transition = { "Close", "Open" }, Flags = { "Reversible" }
+            },
+            {
+                Sequence = { { C = { { "Arg", 38, "to", 0.0, "in", 6.0 } } } },
+                Transition = { "Open", "Close" }, Flags = { "Reversible", "StepsBackwards" }
+            },
+            {
+                Sequence = { { C = { { "JettisonCanopy", 0 } } } },
+                Transition = { "Any", "Bailout" }
+            }
+        },
         BombBay = {
             {
                 Sequence = { { C = { { "Arg", 26, "to", 1, "in", 2, "sign", 1 } } } },
@@ -567,11 +675,13 @@ local aircraft = {
         -- Custom exterior nozzles and the formation/position/strobe light gate.
         1011, 1012, 1021
     },
+    -- Centered controls with full flaps, as the flight bridge draws them.
+    -- The Hornet values twist this V-tail and drive the elevons past their stop.
     ColdStartDefaultControls = {
-        [15] = -1.0, [16] = -1.0, [9] = 1.0, [10] = 1.0,
-        [17] = 0.5, [18] = -0.5, [11] = -0.2, [12] = -0.2
-    },
-    DTC = true
+        [15] = 0.0, [16] = 0.0, [9] = 1.0, [10] = 1.0,
+        [17] = 0.0, [18] = 0.0, [11] = -0.5, [12] = -0.5
+    }
+    -- No DTC flag: the mod supplies no data cartridge files for the mission editor.
 }
 
 add_aircraft(aircraft)

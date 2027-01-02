@@ -1,12 +1,5 @@
 -- SPDX-License-Identifier: MIT
 local runtime_root = os.getenv("F23B_RUNTIME_ROOT") or "Mods/aircraft"
-local original_os = os
-local trace_value = "1" -- Existing diagnostic assertions exercise the explicit private mode.
-local trace_os = setmetatable({getenv=function(name)
-    if name == "F23B_PRIVATE_TRACE" then return trace_value end
-    return original_os.getenv(name)
-end}, {__index=original_os})
-os = trace_os
 -- Execute the production door-first Hornet trigger sequencer in a minimal DCS
 -- device sandbox. This proves ordering and routing, not DCS runtime pixels.
 local adapter_path =
@@ -35,7 +28,6 @@ local logs
 local player_messages = {}
 print_message_to_user = function(message) player_messages[#player_messages+1] = message end
 local hud_text
-local persist_writes
 local activity
 local requested_device
 local clickable_return_value
@@ -43,18 +35,18 @@ local radar_target, radar_side
 local radar_cue_requested
 local params
 local radar_failure
+local radar_status, alias_status = 1, 1
 local ranking_scope
-local project_harm_mask = 0
 local original_loadlib = package.loadlib
 package.loadlib = function()
     return function() return function(enabled, cue_ir)
         ranking_scope = enabled
         radar_cue_requested = cue_ir
         if radar_failure then error("radar callback failed") end
-        local result = {1, radar_target, radar_side, 0, 0.2, -0.1,
+        local result = {radar_status, radar_target, radar_side, 0, 0.2, -0.1,
             radar_side == 2 and cue_ir and 1 or 0}
-        result[28] = project_harm_mask
-        return unpack(result, 1, 28)
+        result[10] = alias_status
+        return unpack(result, 1, 18)
     end end
 end
 local mock_loadlib = package.loadlib
@@ -116,13 +108,6 @@ function GetDevice(id)
     return hornet_device
 end
 
-function get_base_data()
-    return {
-        getEngineLeftRPM = function() return 70.0 end,
-        getEngineRightRPM = function() return 72.0 end,
-    }
-end
-
 function get_param_handle(name)
     params[name] = params[name] or {value = 0}
     return {
@@ -137,7 +122,9 @@ end
 
 -- The real cockpit: display 1 is the HUD. The HARM format with its station text is on a DDI or the AMPCD.
 local display_text = {}
+local display_reads = 0
 function list_indication(id)
+    display_reads = display_reads + 1
     if id ~= nil and id ~= 1 then return display_text[id] or "" end
     return hud_text
 end
@@ -148,12 +135,12 @@ end
 
 function set_aircraft_draw_argument_value(argument, argument_value)
     output[argument] = argument_value
-    if persist_writes then aircraft[argument] = argument_value end
+    aircraft[argument] = argument_value
     writes[#writes + 1] = { argument = argument, value = argument_value }
 end
 
 log = {
-    INFO = 1,
+    INFO = 1, ERROR = 2,
     write = function(_, _, message) logs[#logs + 1] = tostring(message) end,
 }
 
@@ -187,7 +174,6 @@ local function fresh_adapter(initial_hud, action_return_value, initial_carrier)
     params = {WS_IR_MISSILE_LOCK={value=1}}
     radar_target, radar_side = 754, 2
     radar_failure = false
-    project_harm_mask = 0
     aircraft = { [89] = 0.0, [90] = 0.0, [1022] = 1.0, [IR_CARRIER] = initial_carrier or 0.0 }
     output = {}
     writes = {}
@@ -196,7 +182,6 @@ local function fresh_adapter(initial_hud, action_return_value, initial_carrier)
     logs = {}
     hud_text = initial_hud or record("UNRELATED", "")
     display_text = {}
-    persist_writes = true
     activity = nil
     requested_device = nil
     clickable_return_value = action_return_value
@@ -247,51 +232,22 @@ local function regression(name, body)
     local ok, why = pcall(body)
     print((ok and "PASS: " or "FAIL: ") .. name .. (ok and "" or (": " .. tostring(why))))
     if not ok then regression_failures[#regression_failures+1] = name end
-    os = trace_os; trace_value = "1"; package.loadlib = mock_loadlib
+    package.loadlib = mock_loadlib
 end
 local function forwarding_errors()
     local count = 0
     for _, line in ipairs(logs) do if line:find("forwarding failed", 1, true) then count = count+1 end end
     return count
 end
-local function shot_snapshot(trace)
-    trace_value = trace
+regression("a completed radar shot writes no log line and no popup", function()
     fresh_adapter(missile_hud("120B", 3))
     SetCommand(commands.SELECT_AMRAAM, 1)
     SetCommand(commands.TRIGGER_SECOND_DETENT, 1); SetCommand(commands.TRIGGER_SECOND_DETENT, 0)
     advance(200)
     check(forwarded_count(3002, 1) == 1 and forwarded_count(3002, 0) == 1 and near(value(MAIN_BAY), 0),
-        "logging mode changed the completed radar shot")
-    check(#player_messages == 0, "shot displayed a custom popup")
-    return {forwarded=forwarded, writes=writes, log_count=#logs}
-end
-regression("quiet/trace modes preserve identical bay and trigger outcomes", function()
-    local quiet = shot_snapshot(nil)
-    check(quiet.log_count == 0, "public shot emitted routine developer logs")
-    local traced = shot_snapshot("1")
-    check(traced.log_count > 0, "private trace lost routine diagnostics")
-    check(#quiet.forwarded == #traced.forwarded and #quiet.writes == #traced.writes, "trace changed action counts")
-    for i, call in ipairs(quiet.forwarded) do
-        local other = traced.forwarded[i]
-        for key, v in pairs(call) do check(other[key] == v, "trace changed native action " .. key) end
-    end
-    for i, item in ipairs(quiet.writes) do
-        check(item.argument == traced.writes[i].argument and item.value == traced.writes[i].value,
-            "trace changed exterior motion")
-    end
+        "radar shot did not complete")
+    check(#logs == 0 and #player_messages == 0, "normal shot wrote a log line or a popup")
 end)
-for _, missing in ipairs({"os", "getenv", "error"}) do
-    regression("adapter environment fallback: " .. missing, function()
-        if missing == "os" then os = nil elseif missing == "getenv" then os = {}
-        else os = {getenv=function() error("environment unavailable") end} end
-        fresh_adapter(missile_hud("9X", 2))
-        SetCommand(commands.SELECT_SIDEWINDER, 1)
-        SetCommand(commands.TRIGGER_SECOND_DETENT, 1); SetCommand(commands.TRIGGER_SECOND_DETENT, 0)
-        advance(100)
-        check(forwarded_count(3002, 1) == 1 and forwarded_count(3002, 0) == 1, "environment lookup changed IR firing")
-        check(#logs == 0 and #player_messages == 0, "environment fallback was not quiet")
-    end)
-end
 for _, invalid in ipairs({
     {name="read exception", failure=true, mode={[47]=1,[48]=0}},
     {name="missing argument", mode={[47]=1}},
@@ -318,7 +274,7 @@ regression("invalid mode leaves independent IR and gun behavior intact", functio
     end
 end)
 regression("pending trigger-up retries across weapon changes before another down", function()
-    trace_value = nil; fresh_adapter(missile_hud("120B", 3)); SetCommand(commands.SELECT_AMRAAM, 1)
+    fresh_adapter(missile_hud("120B", 3)); SetCommand(commands.SELECT_AMRAAM, 1)
     SetCommand(commands.TRIGGER_SECOND_DETENT, 1); advance(25)
     check(forwarded_count(3002, 1) == 1, "initial consent missing")
     local native_action = hornet_device.performClickableAction
@@ -356,7 +312,7 @@ regression("radar cancellation release retries after target becomes hostile", fu
         "target change erased a pending release or generated another consent")
 end)
 regression("HOTAS down retries are deduplicated and recover normally", function()
-    trace_value = nil; fresh_adapter(missile_hud("9X", 2)); SetCommand(commands.SELECT_SIDEWINDER, 1)
+    fresh_adapter(missile_hud("9X", 2)); SetCommand(commands.SELECT_SIDEWINDER, 1)
     local native_action = hornet_device.performClickableAction
     local refuse_down, attempts = true, 0
     hornet_device.performClickableAction = function(self, command, v, animated)
@@ -371,7 +327,7 @@ regression("HOTAS down retries are deduplicated and recover normally", function(
     check(#player_messages == 0, "HOTAS error displayed a custom popup")
 end)
 check(#regression_failures == 0, table.concat(regression_failures, "; "))
-trace_value = "1"; os = trace_os; package.loadlib = mock_loadlib
+package.loadlib = mock_loadlib
 
 -- A livery can start both aircraft at the stowed pose. Restore the player
 -- initialization pose before post_initialize, while leaving AI livery handling alone.
@@ -398,8 +354,6 @@ check(forwarded_count(3002, 1.0) == 1,
     "queued missile trigger was not forwarded at locked-open")
 check(near(forwarded[#forwarded].main_bay, 1.0),
     "missile trigger callback did not observe the fully published main bay")
-check(logged("door locked open before trigger: argument=1009 weapon=AMRAAM"),
-    "locked-open missile ordering was not logged")
 advance(125)
 check(forwarded_count(3002, 0.0) == 1,
     "short missile tap did not receive a bounded release edge")
@@ -572,21 +526,6 @@ end
 check(near(value(LEFT_NOZZLE), 0.0), "wedge stopped short of closed")
 check(near(value(RIGHT_NOZZLE), 0.2), "left throttle moved the right wedge")
 
--- Cross-tick argument delivery monitoring remains active.
-fresh_adapter(missile_hud("AC", 3))
-SetCommand(commands.SELECT_AMRAAM, 1.0)
-SetCommand(commands.SELECT_AMRAAM, 0.0)
-SetCommand(commands.TRIGGER_SECOND_DETENT, 1.0)
-update()
-update()
-check(logged("written1009=0.050 persisted1009=0.050"),
-    "first nonzero main-bay write was not verified on the next tick")
-persist_writes = false
-update()
-update()
-check(logged("did not persist to the following update tick"),
-    "dropped exterior write did not raise a warning")
-
 check_writes("door-first Hornet bridge")
 -- All missile selections stay concealed. A tap or held press delivers one
 -- bounded native pulse, then closes even with the same weapon selected.
@@ -684,31 +623,87 @@ for _, case in ipairs({{side=0}, {side=-1}, {}}) do
     check(forwarded_count(3002, 1) == 0, "unverified radar target permitted a shot")
     check(forwarded_count(3013, 1) == 0, "unverified target was falsely classified friendly")
 end
--- Missing helpers and failed updates keep radar shots inhibited with the actual reason.
-for _, failure in ipairs({"missing", "update"}) do
+-- Without the helper from the start, stock radar missiles follow native Hornet launch rules.
+for _, failure in ipairs({"missing", "unsupported build"}) do
     fresh_adapter(missile_hud("120C", 3))
     if failure == "missing" then
         package.loadlib = function() return nil, "missing DLL" end
     else
-        radar_failure = true
+        radar_status, alias_status = -1, -25
     end
     SetCommand(commands.SELECT_AMRAAM, 1)
     SetCommand(commands.TRIGGER_SECOND_DETENT, 1)
     advance(160)
-    check(forwarded_count(3002, 1) == 0, "connection failure permitted a radar shot")
-    check(logged("radar shot cancelled: weapon and radar connection off"),
-        "connection failure was reported as an unverified target")
-    check(#player_messages == 0, "connection inhibition displayed a custom popup")
+    check(forwarded_count(3002, 1) == 1, "missing connection blocked a stock radar shot")
+    check(#player_messages == 0, "missing connection displayed a custom popup")
     package.loadlib = mock_loadlib
+    radar_status, alias_status = 1, 1
 end
+-- A helper fault at startup keeps the target check while a project weapon may be linked.
+for _, failure in ipairs({"linked", "error"}) do
+    fresh_adapter(missile_hud("120C", 3))
+    if failure == "linked" then radar_status = -1 else radar_failure = true end
+    SetCommand(commands.SELECT_AMRAAM, 1)
+    SetCommand(commands.TRIGGER_SECOND_DETENT, 1)
+    advance(160)
+    check(forwarded_count(3002, 1) == 0, "startup fault permitted a shot with linked weapons")
+    radar_status, radar_failure = 1, nil
+end
+-- A helper that stops after starting keeps radar shots refused.
+fresh_adapter(missile_hud("120C", 3))
+radar_target, radar_side = 754, 2
+SetCommand(commands.SELECT_AMRAAM, 1)
+advance(5)
+radar_failure = true
+SetCommand(commands.TRIGGER_SECOND_DETENT, 1)
+advance(160)
+check(forwarded_count(3002, 1) == 0, "lost connection permitted a radar shot")
+check(#player_messages == 0, "lost connection displayed a custom popup")
+-- The helper is asked again on every update, so a shot works once it answers.
+radar_failure = false
+SetCommand(commands.TRIGGER_SECOND_DETENT, 0)
+advance(5)
+SetCommand(commands.TRIGGER_SECOND_DETENT, 1); SetCommand(commands.TRIGGER_SECOND_DETENT, 0)
+advance(200)
+check(forwarded_count(3002, 1) == 1 and forwarded_count(3002, 0) == 1 and #player_messages == 0,
+    "recovered connection did not permit a radar shot")
 fresh_adapter(missile_hud("120C", 3))
 radar_target, radar_side = nil, nil
 SetCommand(commands.SELECT_AMRAAM, 1)
 SetCommand(commands.TRIGGER_SECOND_DETENT, 1)
 advance(160)
 check(forwarded_count(3002, 1) == 0, "nil target data permitted a radar shot")
-check(#player_messages == 0 and logged("radar shot cancelled: no verified opposing target"),
-    "target inhibition lost its log reason or displayed a popup")
+check(#player_messages == 0, "target inhibition displayed a popup")
+SetCommand(commands.TRIGGER_SECOND_DETENT, 0)
+radar_target, radar_side = 720, 1
+SetCommand(commands.TRIGGER_SECOND_DETENT, 1)
+advance(160)
+check(forwarded_count(3002, 1) == 0 and #player_messages == 0,
+    "friendly target permitted a radar shot or displayed a popup")
+-- A second press during a radar pulse is kept: the first pulse finishes, then a new one follows.
+fresh_adapter(missile_hud("120C", 3))
+radar_target, radar_side = 754, 2
+SetCommand(commands.SELECT_AMRAAM, 1)
+SetCommand(commands.TRIGGER_SECOND_DETENT, 1); SetCommand(commands.TRIGGER_SECOND_DETENT, 0)
+advance(60)
+check(forwarded_count(3002, 1) == 1 and forwarded_count(3002, 0) == 0, "first radar pulse did not start")
+SetCommand(commands.TRIGGER_SECOND_DETENT, 1); SetCommand(commands.TRIGGER_SECOND_DETENT, 0)
+advance(60)
+check(forwarded_count(3002, 1) == 1 and forwarded_count(3002, 0) == 0, "second press cut the first pulse short")
+advance(400)
+check(forwarded_count(3002, 1) == 2 and forwarded_count(3002, 0) == 2 and near(value(MAIN_BAY), 0),
+    "second trigger press during a radar pulse was lost")
+check(forwarded[#forwarded].command == 3002 and forwarded[#forwarded].value == 0 and #player_messages == 0,
+    "queued radar shot did not end with trigger up")
+-- A queued press does not survive a weapon change.
+fresh_adapter(missile_hud("120C", 3))
+SetCommand(commands.SELECT_AMRAAM, 1)
+SetCommand(commands.TRIGGER_SECOND_DETENT, 1); SetCommand(commands.TRIGGER_SECOND_DETENT, 0)
+advance(60)
+SetCommand(commands.TRIGGER_SECOND_DETENT, 1); SetCommand(commands.TRIGGER_SECOND_DETENT, 0)
+SetCommand(commands.SELECT_SIDEWINDER, 1)
+advance(400)
+check(forwarded_count(3002, 1) == 1, "queued press fired after a weapon change")
 -- WVR IR acquisition and guns must not depend on the radar's target.
 for _, selection in ipairs({commands.SELECT_SIDEWINDER, commands.SELECT_GUN}) do
     fresh_adapter(missile_hud("9X", 2))
@@ -732,7 +727,9 @@ aircraft[1022] = 1
 SetCommand(commands.TRIGGER_SECOND_DETENT, 0)
 SetCommand(commands.TRIGGER_SECOND_DETENT, 1)
 advance(25)
-check(forwarded_count(3002, 1) == 2, "fresh locked IR shot was blocked")
+check(forwarded_count(3002, 1) == 1, "second IR press was forwarded without a trigger-up")
+advance(15)
+check(forwarded_count(3002, 1) == 2 and forwarded_count(3002, 0) >= 1, "fresh locked IR shot was blocked")
 -- The IR seeker cue moved from the ED-hooked Hornet cockpit script into this adapter.
 check(radar_cue_requested == true, "exterior adapter did not request the IR seeker cue")
 local scope_failures = {}
@@ -801,17 +798,72 @@ for _, held in ipairs({false, true}) do
     if not held then SetCommand(commands.WEAPON_RELEASE, 0) end
     advance(19)
     check(forwarded_count(3003, 1) == 0, "A/G release escaped before bay open")
-    update()
+    for tick = 1, 60 do
+        if forwarded_count(3003, 1) == 1 then break end
+        update()
+    end
     check(forwarded_count(3003, 1) == 1 and near(forwarded[#forwarded].main_bay, 1),
         "A/G release did not follow the published open bay")
-    advance(220)
-    check(forwarded_count(3003, 1) == 1 and forwarded_count(3003, 0) == 1,
-        "A/G held release repeated or lacked a release edge")
-    check(near(value(MAIN_BAY), 0), "A/G bay did not close after the pulse")
+    advance(120)
+    check(forwarded_count(3003, 0) == 0, "A/G tap was shorter than its minimum press")
+    advance(500)
+    check(forwarded_count(3003, 1) == 1, "A/G held release repeated")
+    if held then
+        check(forwarded_count(3003, 0) == 0 and near(value(MAIN_BAY), 1) and near(value(1018), 1),
+            "A/G hold was cut short, or the bay closed on it")
+        SetCommand(commands.WEAPON_RELEASE, 0)
+        update()
+    end
+    check(forwarded_count(3003, 0) == 1, "A/G release lacked its button-up")
+    advance(120)
+    check(near(value(MAIN_BAY), 0) and value(1018) == 0, "A/G bay did not close after the release")
     check(forwarded_count(3002, 1) == 0 and ranking_scope == false,
         "A/G request used the A/A trigger or radar guard")
-    SetCommand(commands.WEAPON_RELEASE, 0)
 end
+-- A second press during the first minimum press is a separate native press, with a button-up between.
+fresh_adapter()
+native_mode = {[47]=0,[48]=1}
+SetCommand(commands.WEAPON_RELEASE, 1); SetCommand(commands.WEAPON_RELEASE, 0)
+advance(80)
+check(forwarded_count(3003, 1) == 1 and forwarded_count(3003, 0) == 0, "first press was not active")
+SetCommand(commands.WEAPON_RELEASE, 1)
+local release_up_tick, second_down_tick
+for tick = 1, 300 do
+    update()
+    if not release_up_tick and forwarded_count(3003, 0) == 1 then release_up_tick = tick end
+    if not second_down_tick and forwarded_count(3003, 1) == 2 then second_down_tick = tick end
+    check(near(value(MAIN_BAY), 1), "bay closed between two queued releases")
+end
+check(release_up_tick and second_down_tick and second_down_tick - release_up_tick >= 9,
+    "second press reached the Hornet without a clear button-up")
+check(forwarded_count(3003, 0) == 1, "second held press was cut short")
+SetCommand(commands.WEAPON_RELEASE, 0); advance(3)
+check(forwarded_count(3003, 0) == 2, "second press lacked its button-up")
+-- A failed button-up at the end of a hold is retried, once delivered.
+fresh_adapter()
+native_mode = {[47]=0,[48]=1}
+SetCommand(commands.WEAPON_RELEASE, 1); advance(300)
+local held_deliver, fail_up = hornet_device.performClickableAction, true
+function hornet_device:performClickableAction(command, command_value, animated)
+    if command == 3003 and command_value == 0 and fail_up then fail_up = false; error("lost button-up") end
+    return held_deliver(self, command, command_value, animated)
+end
+SetCommand(commands.WEAPON_RELEASE, 0); advance(5)
+check(forwarded_count(3003, 1) == 1 and forwarded_count(3003, 0) == 1, "held button-up was not retried once")
+hornet_device.performClickableAction = held_deliver
+-- The A/G trigger is the gun: the gun door opens, the missile bay stays shut, and a hold keeps firing.
+fresh_adapter(missile_hud("120B", 3), false)
+SetCommand(commands.SELECT_AMRAAM, 1)
+native_mode = {[47]=0,[48]=1}
+SetCommand(commands.TRIGGER_SECOND_DETENT, 1)
+for tick = 1, 300 do
+    update()
+    check(value(MAIN_BAY) == 0, "A/G gun trigger opened the missile bay")
+end
+check(forwarded_count(3002, 1) == 1 and forwarded_count(3002, 0) == 0
+    and near(forwarded[#forwarded].gun_door, 1), "A/G gun fired behind its door or was cut short")
+SetCommand(commands.TRIGGER_SECOND_DETENT, 0); advance(100)
+check(forwarded_count(3002, 0) == 1 and value(GUN_DOOR) == 0, "A/G gun did not stop and close")
 fresh_adapter()
 native_mode = {[47]=0,[48]=1}
 SetCommand(commands.WEAPON_RELEASE, 1)
@@ -823,44 +875,59 @@ fresh_adapter()
 native_mode = {[47]=0,[48]=0}
 SetCommand(commands.WEAPON_RELEASE, 1)
 SetCommand(commands.WEAPON_RELEASE, 0)
-check(forwarded_count(3003, 1) == 1 and forwarded_count(3003, 0) == 1,
-    "release outside A/G was not forwarded unchanged")
+check(forwarded_count(3003, 1) == 0, "release outside A/G escaped before the bay opened")
+for tick=1,80 do
+    if forwarded_count(3003, 1) == 1 then break end
+    update()
+end
+check(forwarded_count(3003, 1) == 1 and near(forwarded[#forwarded].main_bay, 1)
+    and near(forwarded[#forwarded].harm2, 1) and near(forwarded[#forwarded].harm3, 1)
+    and near(forwarded[#forwarded].harm7, 1),
+    "release outside A/G did not follow the open bay and trapezes")
+advance(250)
+check(forwarded_count(3003, 1) == 1 and forwarded_count(3003, 0) == 1
+    and value(1018) == 0 and value(MAIN_BAY) == 0,
+    "release outside A/G was not paired, retracted and closed")
 print("PASS: A/G tap/hold opens bay, releases once and closes; mode exit cancels; native binding preserved")
--- Direct A/A or NAV presses retain their release edge across entry into A/G.
+-- A pending A/A or NAV press is cancelled on entry into A/G; the next A/G press works.
 for _, initial_mode in ipairs({{[47]=1,[48]=0}, {[47]=0,[48]=0}}) do
     for _, switch_ticks in ipairs({0, 2}) do
         fresh_adapter()
         native_mode = initial_mode
         SetCommand(commands.WEAPON_RELEASE, 1)
         advance(10)
-        check(forwarded_count(3003, 1) == 1 and value(MAIN_BAY) == 0,
-            "direct release changed the bay sequence")
+        check(forwarded_count(3003, 1) == 0 and value(MAIN_BAY) > 0,
+            "A/A or NAV release did not wait for the bay")
         native_mode = {[47]=0,[48]=1}
         advance(switch_ticks)
         SetCommand(commands.WEAPON_RELEASE, 0)
         advance(160)
-        check(forwarded_count(3003, 1) == 1 and forwarded_count(3003, 0) == 1,
-            "A/A or NAV to A/G lost the direct release edge")
+        check(forwarded_count(3003, 1) == 0 and forwarded_count(3003, 0) == 0
+            and value(MAIN_BAY) == 0, "A/A or NAV to A/G kept a pending release")
         SetCommand(commands.WEAPON_RELEASE, 1)
         SetCommand(commands.WEAPON_RELEASE, 0)
-        advance(160)
-        check(forwarded_count(3003, 1) == 2 and forwarded_count(3003, 0) == 2,
+        advance(220)
+        check(forwarded_count(3003, 1) == 1 and forwarded_count(3003, 0) == 1,
             "cross-mode release prevented the next A/G press")
     end
 end
 fresh_adapter()
 native_mode = {[47]=0,[48]=1}
 SetCommand(commands.WEAPON_RELEASE, 1)
-advance(25)
+advance(70)
 native_mode = {[47]=1,[48]=0}
 update()
 SetCommand(commands.WEAPON_RELEASE, 0)
 advance(160)
 check(forwarded_count(3003, 1) == 1 and forwarded_count(3003, 0) >= 1,
     "A/G to A/A lost the sequenced release edge")
--- A failed direct release is retried without repeating its press.
+-- A failed button-up after an A/A or NAV press is retried without repeating its press.
 fresh_adapter()
 SetCommand(commands.WEAPON_RELEASE, 1)
+for tick=1,80 do
+    if forwarded_count(3003, 1) == 1 then break end
+    update()
+end
 local deliver_release = hornet_device.performClickableAction
 local fail_release = true
 function hornet_device:performClickableAction(command, command_value, animated)
@@ -873,9 +940,9 @@ end
 native_mode = {[47]=0,[48]=1}
 SetCommand(commands.WEAPON_RELEASE, 0)
 advance(3)
-check(forwarded_count(3003, 1) == 1 and forwarded_count(3003, 0) == 1,
-    "failed direct release was not retried exactly once")
-print("PASS: direct and sequenced weapon releases remain paired across master mode changes")
+check(forwarded_count(3003, 1) == 1 and forwarded_count(3003, 0) == 1 and not fail_release,
+    "failed release was not retried exactly once")
+print("PASS: weapon releases are sequenced in every master mode and remain paired across mode changes")
 
 -- Project HARM aboard: every sequenced release opens the doors, lowers all three roof trapezes
 -- (stations 2, 3, 7), releases once, retracts, then closes. Nothing is read from the cockpit displays.
@@ -883,7 +950,6 @@ package.loadlib = mock_loadlib
 for _, held in ipairs({false, true}) do
     fresh_adapter(nil, false)
     native_mode = {[47]=0,[48]=1}
-    project_harm_mask = 4 + 8 + 128
     SetCommand(commands.WEAPON_RELEASE, 1)
     if not held then SetCommand(commands.WEAPON_RELEASE, 0) end
     advance(19)
@@ -899,6 +965,12 @@ for _, held in ipairs({false, true}) do
     check(call.command == 3003 and call.value == 1 and call.main_bay == 1
         and near(call.harm3, 1) and near(call.harm2, 1) and near(call.harm7, 1),
         "native HARM consent did not observe all published carrier endpoints")
+    if held then
+        advance(400)
+        check(forwarded_count(3003, 0) == 0 and value(1018) == 1 and value(MAIN_BAY) == 1,
+            "held HARM release (PB loft) was cut short")
+        SetCommand(commands.WEAPON_RELEASE, 0)
+    end
     local retracting = false
     for tick=1,250 do
         update()
@@ -920,7 +992,7 @@ for _, text in ipairs({{}, {[2] = record("HARM_Station", "STA 2")}, {[1] = recor
     for id, value_text in pairs(text) do
         if id == 1 then hud_text = value_text else display_text[id] = value_text end
     end
-    native_mode = {[47]=0,[48]=1}; project_harm_mask = 128
+    native_mode = {[47]=0,[48]=1}
     SetCommand(commands.WEAPON_RELEASE, 1); SetCommand(commands.WEAPON_RELEASE, 0); advance(45)
     check(value(1018) > 0 and value(1019) > 0 and value(1020) > 0,
         "display text changed the project HARM trapeze route")
@@ -928,15 +1000,22 @@ for _, text in ipairs({{}, {[2] = record("HARM_Station", "STA 2")}, {[1] = recor
     check(forwarded_count(3003, 1) == 1 and value(1020) == 0 and value(MAIN_BAY) == 0,
         "trapeze route did not release once, retract and close")
 end
--- No project HARM aboard: the A/G release opens the bay and never moves a trapeze.
+-- Stock bombs, or a helper that is off: A/G still lowers the trapezes.
 fresh_adapter()
-native_mode = {[47]=0,[48]=1}; project_harm_mask = 0
-SetCommand(commands.WEAPON_RELEASE, 1); SetCommand(commands.WEAPON_RELEASE, 0); advance(45)
-check(forwarded_count(3003, 1) == 1 and value(1018) == 0 and value(1019) == 0 and value(1020) == 0,
-    "a release without a project HARM moved a trapeze")
--- HARM Pullback in A/A mode: with a project HARM aboard, the release button is sequenced too.
+native_mode = {[47]=0,[48]=1}
+SetCommand(commands.WEAPON_RELEASE, 1); SetCommand(commands.WEAPON_RELEASE, 0)
+for tick=1,80 do
+    if forwarded_count(3003, 1) == 1 then break end
+    update()
+end
+check(forwarded_count(3003, 1) == 1 and near(forwarded[#forwarded].harm2, 1)
+    and near(forwarded[#forwarded].harm3, 1) and near(forwarded[#forwarded].harm7, 1),
+    "a stock A/G release did not wait for the lowered trapezes")
+advance(250)
+check(value(1018) == 0 and value(MAIN_BAY) == 0, "a stock A/G release did not retract and close")
+-- HARM Pullback in A/A mode: the release button is sequenced there too.
 fresh_adapter()
-native_mode = {[47]=1,[48]=0}; project_harm_mask = 4
+native_mode = {[47]=1,[48]=0}
 update()
 SetCommand(commands.WEAPON_RELEASE, 1); SetCommand(commands.WEAPON_RELEASE, 0)
 check(forwarded_count(3003, 1) == 0, "A/A HARM release escaped before the bay opened")
@@ -950,11 +1029,20 @@ advance(250)
 check(value(1019) == 0 and value(MAIN_BAY) == 0, "A/A HARM sequence did not retract and close")
 -- Leaving the master mode cancels a pending HARM release and retracts the trapezes.
 fresh_adapter()
-native_mode = {[47]=0,[48]=1}; project_harm_mask = 4 + 8 + 128
+native_mode = {[47]=0,[48]=1}
 SetCommand(commands.WEAPON_RELEASE, 1); advance(28)
 native_mode = {[47]=0,[48]=0}; advance(100)
 check(forwarded_count(3003, 1) == 0 and value(1018) == 0 and value(MAIN_BAY) == 0,
     "mode exit left a pending HARM or an extended trapeze")
 print("PASS: project HARM: doors, all trapezes, one release, retract, close; any view; Pullback; no-HARM route")
+-- A fresh aircraft may need its display. Once a selection arrives the HUD
+-- cannot change the selection and must no longer be queried.
+fresh_adapter(missile_hud("120B", 3))
+local initial_reads = display_reads
+for i = 1, 10 do update() end
+check(display_reads > initial_reads, "initial HUD was never sampled")
+SetCommand(commands.SELECT_AMRAAM, 1)
+local completed_reads = display_reads
+for i = 1, 100 do update() end
+check(display_reads == completed_reads, "HUD still polled after selection")
 package.loadlib = original_loadlib
-os = original_os

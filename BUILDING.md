@@ -9,12 +9,12 @@ Hornet. Use the headers in your own DCS installation; they are not bundled here.
 From the repository root, replacing the DCS path with your installation:
 
 ```powershell
-cmake -S native/force-bridge -B build/native-v15 -A x64 -DDCS_ROOT="D:/Eagle Dynamics/DCS World" -DF23B_INDEPENDENT_CORE=ON -DFIT_PARAMETERS_DIR="$PWD/native/flight-core"
-cmake --build build/native-v15 --config Release
-ctest --test-dir build/native-v15 -C Release --output-on-failure
+cmake -S native/force-bridge -B build/bridge -A x64 -DDCS_ROOT="C:/Program Files/Eagle Dynamics/DCS World" -DF23B_INDEPENDENT_CORE=ON -DFIT_PARAMETERS_DIR="$PWD/native/flight-core"
+cmake --build build/bridge --config Release
+ctest --test-dir build/bridge -C Release --output-on-failure
 ```
 
-The library is `build/native-v15/Release/F23B_ForceBridge.dll`. It uses the installed
+The library is `build/bridge/Release/F23B_ForceBridge.dll`. It uses the installed
 Hornet's native system callbacks. Building this DLL does not create the complete
 aircraft download: licensed visual assets are separate inputs.
 
@@ -28,9 +28,9 @@ Install NumPy for calibration replay and Pillow for graphics checks. Use the sam
 
 ```powershell
 python -m pip install -r requirements-release.txt
-cmake -S native/flight-core -B build/core-v15 -DFIT_PARAMETERS_DIR="$PWD/native/flight-core"
-cmake --build build/core-v15 --config Release
-ctest --test-dir build/core-v15 -C Release --output-on-failure
+cmake -S native/flight-core -B build/core -DFIT_PARAMETERS_DIR="$PWD/native/flight-core"
+cmake --build build/core --config Release
+ctest --test-dir build/core -C Release --output-on-failure
 python -B -m unittest discover -s tests/tools -v
 python -B tools/verify_source.py
 python -B tests/check_branding.py
@@ -70,7 +70,7 @@ The script runs the native test groups and writes the DLL to `build/native-radar
 ## Release packaging
 
 `tools/package_release.py` packages the aircraft module files of the released
-build. `config/releases/release-v1.6.1.json` pins every runtime file by
+build. `config/releases/release-v1.6.2.json` pins every runtime file by
 SHA-256 and lists the unused files that the release removes, with reasons.
 Every shipped script and configuration file must equal the committed source.
 For v1.5, `config/releases/menu-v1.5.json` selects the revised slate. Packaging
@@ -104,7 +104,7 @@ After committing the source and packaging the aircraft as above:
 ```powershell
 python -m venv .venv
 .venv/Scripts/python.exe -m pip install -r requirements-setup.txt
-.venv/Scripts/python.exe tools/build_setup.py --aircraft-zip "PATH/TO/F-23B-v1.6.1.zip"
+.venv/Scripts/python.exe tools/build_setup.py --aircraft-zip "PATH/TO/F-23B-v1.6.2.zip"
 ```
 
 The build uses [PyInstaller](https://pyinstaller.org/en/stable/usage.html) to bundle
@@ -120,13 +120,19 @@ Setup installs only into the Saved Games profile. It adds nothing to the DCS
 game folder. It removes the September 18 cockpit connection and restores the
 September 17 missile files when they are present.
 
+For a complete release, add `--companion-dir PATH` to the Setup build command.
+Use the directory containing both companion archives named in the campaign guide.
+Check all six SHA-256 entries before publication. A standalone Setup build lists only four assets.
+Existing output folders and installers are protected. Retain earlier releases unchanged.
+The release pin selects a versioned livery inventory. Its model and all paint and description hashes must agree with the pin.
+
 ## ZIP/setup parity
 
 Extract the ZIP into a clean profile fixture. Install the compiled EXE into a second
 clean fixture with an empty Config directory. Compare both with this command:
 
 ```powershell
-python tools/verify_installation.py --aircraft-zip "PATH/F-23B-v1.6.1.zip" --profile "PATH/TO/FIXTURE"
+python tools/verify_installation.py --aircraft-zip "PATH/F-23B-v1.6.2.zip" --profile "PATH/TO/FIXTURE"
 ```
 
 The check compares every file path and SHA-256, including documentation and liveries.
@@ -135,24 +141,16 @@ Repeat against the actual compiled EXE for fresh install, repair, removal, histo
 upgrades, matching manual adoption, modified manual refusal, and a mismatched DCS fixture.
 Packaging preserves the released aircraft bytes. A documentation-only package needs no new flight test.
 
-## v1.6.1
+## v1.6.2
 
-The helper targets DCS 2.9.33.31054.1. Its eight file hashes and native sites were checked against installed binaries and a stock-Hornet capture.
-Native unit checks and twenty captured-ranking scenarios pass. An earlier candidate passed short airborne checks. The revised flight bridge and control migration have offline checks only.
-These checks did not cover takeoff, landing or full handling. Multiplayer and VR remain unverified.
+The helper targets DCS 2.9.34.31370. Its eight file hashes and native sites were checked against installed binaries and a stock-Hornet capture.
+Native unit checks and twenty captured-ranking scenarios pass. Scripted flights on DCS 2.9.34 covered MALICE, Block II, AGM-88G, GBU-38, GBU-32, one takeoff and one loop. Most were flown once.
+They did not cover a normal landing or full handling. Multiplayer and VR remain unverified.
 The flight defaults retain the existing handling and dry-power curve.
 The [HARM definition record](docs/evidence/F23B_AGM88G_DEFINITION_2026-11-16.md) separates retained settings from pending flight validation.
-`F23B_DEVELOPMENT_HOOKS` defaults to OFF. Release builds do not read tuning files
-or use the FIT, STATE, MECHANICS, GROUND or TRACE recorder variables.
-The damage logger remains disabled by default.
-
-For development, configure a separate build directory with
-`-DF23B_DEVELOPMENT_HOOKS=ON`. This enables `Config/F23B-tuning.json` and
-`Logs/F23B-tuning.log` in `%USERPROFILE%\Saved Games\DCS`, or the profile named
-by `F23B_SAVED_GAMES`. It also enables `F23B_FORCE_BRIDGE_FIT`,
-`F23B_FORCE_BRIDGE_STATE`, `F23B_FORCE_BRIDGE_MECHANICS`,
-`F23B_FORCE_BRIDGE_GROUND` and `F23B_FORCE_BRIDGE_TRACE`.
-Use a separate build directory with hooks OFF for release packaging.
+Production uses fixed flight settings. Build with the default CMake options in a fresh directory.
+The package builder checks the committed inventory, bridge identity and ten Quick Start missions.
+No flight recording or tuning folder is needed.
 
 The retired flight model and its tests are absent from the build and source archive.
 The source archive, DLL code sections and module manifest identify the same implementation.
@@ -161,9 +159,33 @@ The offline tests use NumPy for recorded-data checks.
 
 ```powershell
 python -m pip install -r requirements-release.txt
-cmake -S native/flight-core -B build/core-v15 -DFIT_PARAMETERS_DIR="$PWD/native/flight-core"
-cmake --build build/core-v15 --config Release
-ctest --test-dir build/core-v15 -C Release --output-on-failure
+cmake -S native/flight-core -B build/core -DFIT_PARAMETERS_DIR="$PWD/native/flight-core"
+cmake --build build/core --config Release
+ctest --test-dir build/core -C Release --output-on-failure
 ```
 
-For private weapon captures, set `F23B_PRIVATE_TRACE=1` in the test process environment before DCS starts. Only that exact string enables verbose Lua weapon logs. The default has no routine traces or custom diagnostic popups; failures remain in `dcs.log`. This switch does not change weapon commands or flight settings.
+
+## Practice flights and read-only verification
+
+Start with a fresh staging copy of the published v1.6.1 runtime. Apply the pinned candidate
+runtime inputs including the committed Quick Start list, keyboard profile, LOD table and rebuilt bridge.
+Stage both the revised collision shell and the separate distant model from the licensed runtime inventory.
+The original near model remains byte-identical. To stage the ten full-fuel missions, use
+`python -B tools/practice_flights.py "NEW_FOLDER" --originals "PUBLISHED_RUNTIME/Mods/aircraft/F-23B/Missions/QuickStart"`.
+The input must be the original published v1.6.1 missions. The destination must be new.
+Copy the resulting ten MIZ files into the staging QuickStart folder alongside the committed
+quickstart.lua. The packager checks the menu and the F-23B player fuel value in every mission.
+
+For the shared surface material, use the original maps listed under
+`shared_texture.original_maps` in the v1.6.1 livery inventory. Verify all eight
+against the listed SHA-256 and stage one unchanged copy at the recorded
+`runtime_path` under Mods/aircraft. Omit the eight redundant maps from the
+staged liveries. Use the ten committed description.lua files. The two remaining
+per-livery material maps and all color textures keep their original hashes.
+The installer owns six named cards individually and leaves personal pages alone.
+
+For a disposable test profile, run the compiled Setup with
+`--action verify --dcs-root GAME --profile PROFILE --result NEW_JSON_FILE`.
+Choose a new result path outside the game and profile. Exit 0 means an intact recognized
+installation with matching dependencies. Compare installed_commit with bundled_commit separately.
+Exit 1 indicates failed verification. Invalid arguments or output paths can return 2.

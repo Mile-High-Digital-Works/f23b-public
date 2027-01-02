@@ -65,8 +65,8 @@ Output Model::step(double dt,const Atmosphere& air,const MassState& mass,
     const double kias=output_.indicated_airspeed_m_s*core::knots_per_m_s;
     c.angle_of_attack_limit_deg=alpha_limit*180/3.141592653589793;
     c.roll_rate_limit_rad_s=core::sample(parameters.roll_limit,kias);
-    c.alpha_limiter_active=s.alpha>=alpha_limit;
-    c.g_limiter_active=s.normal_g>parameters.n_max||s.normal_g<parameters.n_min;
+    c.alpha_limiter_active=result.alpha_limiter_active;
+    c.g_limiter_active=result.g_limiter_active;
     // Head feedback only. Ease in across the high-incidence control range.
     // Fade below approach speed so a weak airflow cannot give a full cue.
     const double onset=parameters.roll_alpha_start_rad;

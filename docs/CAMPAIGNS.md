@@ -1,4 +1,4 @@
-F-23B v1.6.1 Campaign Setup
+F-23B v1.6.2 Campaign Setup
 ==========================
 
 This companion includes the save repair. Its matching source is `F-23B-Retribution-08999f366907-source.zip`.

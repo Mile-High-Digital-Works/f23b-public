@@ -38,7 +38,13 @@ def short_replay(native,source,name,bounds=None):
     y,e=initial(selected);rows=[]
     for j,i in enumerate(ids):
         e[:3]=a[i,12:15];e[3]=a[i,26];e[4:7]=a[i,9:12];e[10:13]=a[i,28:31]
+        # LuaExportAfterNextFrame samples state, then sends and logs stick,
+        # roll and rudder for the following interval. SDK record_fit_sample
+        # timestamps the applied inputs after time += dt. Keep measured
+        # brake, gear and flap channels at the current sample in both cases.
         u=a[i,20:26].copy()
+        if j and not source.get('sdk_controls',False):
+            u[:3]=a[ids[j-1],20:23]
         # Initialize once. Subsequent recorded states never overwrite the path.
         dt=0 if j==0 else float(d['t'][i]-d['t'][ids[j-1]])
         o=native.step(y,e,u,dt)

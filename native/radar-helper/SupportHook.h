@@ -3,18 +3,18 @@
 #include <windows.h>
 #include <cstdint>
 #include <cstring>
+#include "NativeBuild.h"
 
 namespace f23radar {
 // A missile asks its launcher LinkToTarget(target) each frame. The Hornet answers with
-// avLinkToTargetResponder::is_tracking (FA18C 2.9.33.31054.1 RVA 0x5e8380). Native support
+// avLinkToTargetResponder::is_tracking (FA18C 2.9.34.31370 RVA 0x5e8750). Native support
 // covers the L&S, designated tracks and TWS tracks that pass a fire-control-quality gate.
 // The F-23B extension keeps the native answer and the native power/operate/inhibit gates.
 // It also accepts a missile's own target while that target remains an MSI trackfile.
 // It never creates tracks, changes the L&S or locks, and only answers for the F-23B radar.
 using TrackingFunction = bool(*)(void*, unsigned, unsigned);
 constexpr uintptr_t responderOffset = 0xb8;   // radar -> avLinkToTargetResponder base
-constexpr uintptr_t trackingSlot = 0x7836d8;  // responder vtable slot 1 (is_tracking)
-constexpr uintptr_t nativeTracking = 0x5e8380;
+// trackingSlot and nativeTracking are in NativeBuild.h.
 constexpr size_t msiTrackStride = 0x228;      // same vector as the friendly-ranking hook
 
 template<class T> T supportField(const void* p, size_t offset) {
@@ -52,18 +52,6 @@ bool linkedToRadar(void* mc, void* radar, Access access) {
     auto link = supportField<void*>(mc, 0x3d30);
     return access(link, 0x39, false) && supportField<unsigned char>(link, 0x38)
         && supportField<void*>(link, 0x30) == radar;
-}
-
-template<class Access>
-bool msiTrackfile(void* mc, void* radar, unsigned target, Access access) {
-    if (!target || !linkedToRadar(mc, radar, access)) return false;
-    const auto first = supportField<uintptr_t>(mc, 0x4028);
-    const auto end = supportField<uintptr_t>(mc, 0x4030);
-    if (end < first || (end-first)%msiTrackStride || (end-first)/msiTrackStride > 4096) return false;
-    if (end == first || !access(reinterpret_cast<void*>(first), end-first, false)) return false;
-    for (auto p = first; p < end; p += msiTrackStride)
-        if (supportField<unsigned>(reinterpret_cast<void*>(p), 8) == target) return true;
-    return false;
 }
 
 // MALICE support continues through terminal flight.
@@ -142,4 +130,16 @@ public:
     bool restore() { return swap(replacement, stock); }
     bool installed() const { return slot && *slot == replacement; }
 };
+// The MSI trackfile record for one target, or null.
+template<class Access>
+const char* msiRecord(void* mc, void* radar, unsigned target, Access access) {
+    if (!target || !linkedToRadar(mc, radar, access)) return nullptr;
+    const auto first = supportField<uintptr_t>(mc, 0x4028);
+    const auto end = supportField<uintptr_t>(mc, 0x4030);
+    if (end < first || (end-first)%msiTrackStride || (end-first)/msiTrackStride > 4096) return nullptr;
+    if (end == first || !access(reinterpret_cast<void*>(first), end-first, false)) return nullptr;
+    for (auto p = first; p < end; p += msiTrackStride)
+        if (supportField<unsigned>(reinterpret_cast<void*>(p), 8) == target) return reinterpret_cast<const char*>(p);
+    return nullptr;
+}
 }

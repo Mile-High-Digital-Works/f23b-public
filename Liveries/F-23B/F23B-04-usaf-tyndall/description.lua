@@ -3,7 +3,7 @@
 livery = {
     {"YF23_DCS_EXTERIOR_SKIN", 0, "f23b_04_usaf_tyndall", false},
     {"YF23_DCS_EXTERIOR_SKIN", 1, "YF23_DCS_SKIN_Normal", true},
-    {"YF23_DCS_EXTERIOR_SKIN", ROUGHNESS_METALLIC, "f23b_04_usaf_tyndall_roughmet", false},
+    {"YF23_DCS_EXTERIOR_SKIN", ROUGHNESS_METALLIC, "F23B_Common_RoughMet", true},
 }
 custom_args = { [1013] = 1 }
 name = "F-23B | USAF Tyndall - 325th FW"

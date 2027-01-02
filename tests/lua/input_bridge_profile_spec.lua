@@ -35,12 +35,9 @@ local profile = { keyCommands = {
     { down = 7777, up = 7778, cockpit_device_id = 99, name = "unrelated" },
 } }
 
-local release_diff = { ["d3003pnilu3003cd13vd1vpnilvu0"] = {
-    removed = {{key="SPACE"}}, added = {{key="JOY_BTN2"}}
-} }
-local result = bridge(profile, { HOTAS = 13 }, native, commands, release_diff)
-assert(#profile.keyCommands[6].combos == 1 and profile.keyCommands[6].combos[1].key == "JOY_BTN2",
-    "existing native release assignment was lost or a new binding was added")
+local result = bridge(profile, { HOTAS = 13 }, native, commands)
+assert(#profile.keyCommands[6].combos == 1 and profile.keyCommands[6].combos[1].key == "SPACE",
+    "bridge changed a default control assignment")
 assert(result == profile, "bridge replaced the installed profile table")
 for index = 1, 6 do
     local row = profile.keyCommands[index]
@@ -55,149 +52,47 @@ assert(unrelated.down == 7777 and unrelated.up == 7778 and
         unrelated.cockpit_device_id == 99,
     "bridge modified an unrelated installed Hornet input row")
 
--- A release binding saved under the native Hornet hash must survive a DCS save of the
--- controls. DCS saves only differences from this profile, keyed by the rewritten hash
--- (Scripts/Input/Data.lua saveDeviceProfile), so the binding is moved once into the
--- saved input file. The profile itself must not carry it, or DCS saves nothing for it.
-local OLD, NEW = "d3003pnilu3003cd13vd1vpnilvu0", "d13006pnilu13006cdnilvd1vpnilvu0"
-local function fresh_profile()
+-- A renamed Hornet command or a missing row costs that one control, never the whole list.
+local function hornet_rows()
     return { keyCommands = {
         { down = 3002, up = 3002, cockpit_device_id = 13 },
         { down = 3009, up = 3009, cockpit_device_id = 13 },
         { down = 3010, up = 3010, cockpit_device_id = 13 },
         { down = 3011, up = 3011, cockpit_device_id = 13 },
         { down = 3012, up = 3012, cockpit_device_id = 13 },
-        { down = 3003, up = 3003, cockpit_device_id = 13, value_down = 1, value_up = 0,
-          name = "Weapon Release Button", combos = {{key="SPACE"}} },
+        { down = 3003, up = 3003, cockpit_device_id = 13 },
+        { down = 7777, up = 7778, cockpit_device_id = 99 },
     } }
 end
-local function load_diff(path)
-    local f = assert(loadfile(path)); setfenv(f, {}); return f()
+local lines = {}
+log = { ERROR = 2, write = function(_, _, message) lines[#lines + 1] = message end }
+local renamed = {}
+for name, value in pairs(native) do renamed[name] = value end
+renamed.STICK_WEAPON_SELECT_FWD = nil
+local partial = bridge(hornet_rows(), { HOTAS = 13 }, renamed, commands)
+assert(#partial.keyCommands == 7, "a renamed Hornet command dropped controls")
+assert(partial.keyCommands[2].down == 3009 and partial.keyCommands[2].cockpit_device_id == 13,
+    "the row of a renamed Hornet command was changed")
+for _, index in ipairs({1, 3, 4, 5, 6}) do
+    assert(partial.keyCommands[index].down == expected[native_order[index]],
+        "a renamed Hornet command stopped the other rows")
 end
-local function read_bytes(path)
-    local f = io.open(path, "rb"); if not f then return nil end
-    local s = f:read("*a"); f:close(); return s
-end
-local tmp = (os.getenv("TEMP") or os.getenv("TMPDIR") or "/tmp") .. "/f23b-input-spec-"
-    .. tostring(os.time()) .. "-" .. tostring(math.random(1, 1e6))
-local diff_path = tmp .. ".diff.lua"
-local original_text = [[
-local diff = {
-	["axisDiffs"] = {
-		["a2003cdnil"] = {
-			["added"] = { [1] = { ["key"] = "JOY_SLIDER1", ["filter"] = { ["curvature"] = { [1] = 0.123456789012345 }, ["deadzone"] = 0.05 } } },
-			["name"] = "Rudder",
-		},
-	},
-	["keyDiffs"] = {
-		["]] .. OLD .. [["] = {
-			["added"] = { [1] = { ["key"] = "JOY_BTN2" } },
-			["removed"] = { [1] = { ["key"] = "SPACE" } },
-			["name"] = "Weapon Release Button",
-		},
-		["d74pnilu75cdnilvdnilvpnilvunil"] = {
-			["added"] = { [1] = { ["key"] = "JOY_BTN2" } },
-			["name"] = "Wheel Brake - ON/OFF",
-		},
-		["d13002pnilu13002cdnilvd1vpnilvu0"] = {
-			["added"] = { [1] = { ["key"] = "JOY_BTN_POV1_U", ["reformers"] = { [1] = "JOY_BTN10" } } },
-			["name"] = "Select Sidewinder",
-		},
-	},
-}
-return diff
-]]
-local f = assert(io.open(diff_path, "wb")); f:write(original_text); f:close()
-local saved = load_diff(diff_path)
-local migrated = bridge(fresh_profile(), { HOTAS = 13 }, native, commands, saved.keyDiffs,
-    { path = diff_path, diff = saved })
-local release = migrated.keyCommands[6]
-assert(#release.combos == 1 and release.combos[1].key == "SPACE",
-    "the saved release binding was placed in the profile; a DCS save of the controls would drop it")
-local after = load_diff(diff_path)
-local moved = after.keyDiffs[NEW]
-assert(moved and moved.added[1].key == "JOY_BTN2" and moved.removed[1].key == "SPACE",
-    "the saved release binding was not moved to the F-23B command")
-assert(after.keyDiffs[OLD] and after.keyDiffs["d74pnilu75cdnilvdnilvpnilvunil"].added[1].key == "JOY_BTN2",
-    "the migration removed an existing saved binding")
-assert(after.keyDiffs["d13002pnilu13002cdnilvd1vpnilvu0"].added[1].reformers[1] == "JOY_BTN10",
-    "the migration changed a saved modifier")
-assert(after.axisDiffs["a2003cdnil"].added[1].filter.curvature[1] == 0.123456789012345
-    and after.axisDiffs["a2003cdnil"].added[1].filter.deadzone == 0.05,
-    "the migration changed a saved axis setting")
-assert(read_bytes(diff_path .. ".f23b-before-input-migration") == original_text,
-    "the original control file was not backed up")
--- The next load finds the moved entry: nothing is written and the profile stays clean.
-local migrated_text = read_bytes(diff_path)
-local again = load_diff(diff_path)
-local second = bridge(fresh_profile(), { HOTAS = 13 }, native, commands, again.keyDiffs,
-    { path = diff_path, diff = again })
-assert(read_bytes(diff_path) == migrated_text, "a second load rewrote the control file")
-assert(#second.keyCommands[6].combos == 1 and second.keyCommands[6].combos[1].key == "SPACE",
-    "a second load placed the saved binding in the profile")
-local first = diff_path .. ".f23b-before-input-migration"
-local current = diff_path .. ".f23b-current-input-migration"
-local stage = diff_path .. ".f23b-input.tmp"
-local revision = original_text:gsub("JOY_BTN2", "JOY_BTN4")
-local function reset()
-    local file = assert(io.open(diff_path, "wb"))
-    assert(file:write(revision))
-    assert(file:close())
-    return load_diff(diff_path)
-end
-
--- Simulate failures only for the temporary control file.
-for _, fault in ipairs({"serialize", "write", "close", "short", "rename", "rollback", "unavailable", "stale"}) do
-    local data = reset()
-    local open, rename, format = io.open, os.rename, string.format
-    if fault == "serialize" then
-        string.format = function() error("serialization failed") end
-    elseif fault == "rename" or fault == "rollback" then
-        os.rename = function(from, to)
-            if (from == stage or fault == "rollback") and to == diff_path then return nil, "locked" end
-            return rename(from, to)
-        end
-    elseif fault == "unavailable" then
-        os.rename = nil
-    elseif fault == "stale" then
-        data.axisDiffs = {}
-    else
-        io.open = function(path, mode)
-            local file = open(path, mode)
-            if path ~= stage or mode ~= "wb" then return file end
-            return {
-                write = function(_, bytes)
-                    if fault == "write" then return nil, "disk full" end
-                    return file:write(fault == "short" and bytes:sub(1, 8) or bytes)
-                end,
-                close = function()
-                    local closed = file:close()
-                    if fault == "close" then return nil, "flush failed" end
-                    return closed
-                end,
-            }
-        end
-    end
-    local session = bridge(fresh_profile(), { HOTAS = 13 }, native, commands, data.keyDiffs,
-        { path = diff_path, diff = data })
-    io.open, os.rename, string.format = open, rename, format
-    local combos = session.keyCommands[6].combos
-    assert(read_bytes(diff_path) == revision, fault .. " damaged the live file")
-    assert(read_bytes(first) == original_text, fault .. " changed the first backup")
-    assert(not read_bytes(stage), fault .. " left the staged file")
-    assert(#combos == 1 and combos[1].key == "JOY_BTN4", fault .. " lost the session binding")
-end
-local updated = reset()
-bridge(fresh_profile(), { HOTAS = 13 }, native, commands, updated.keyDiffs,
-    { path = diff_path, diff = updated })
-assert(load_diff(diff_path).keyDiffs[NEW].added[1].key == "JOY_BTN4")
-assert(read_bytes(first) == original_text and read_bytes(current) == revision)
-os.remove(diff_path); os.remove(first); os.remove(current)
--- A file that cannot be written keeps the binding for this session, without an error.
-local blocked = bridge(fresh_profile(), { HOTAS = 13 }, native, commands, release_diff,
-    { path = tmp .. "-missing-folder/none.diff.lua", diff = { keyDiffs = release_diff } })
-assert(#blocked.keyCommands[6].combos == 1 and blocked.keyCommands[6].combos[1].key == "JOY_BTN2",
-    "an unwritable control file lost the saved release binding for this session")
+assert(#lines == 1 and lines[1]:find("STICK_WEAPON_SELECT_FWD", 1, true), "renamed command not logged once")
+lines = {}
+local short = hornet_rows()
+table.remove(short.keyCommands, 1)
+short = bridge(short, { HOTAS = 13 }, native, commands)
+assert(#short.keyCommands == 6 and short.keyCommands[5].down == commands.WEAPON_RELEASE,
+    "a missing Hornet row stopped the other rows")
+assert(#lines == 1 and lines[1]:find("STICK_TRIGGER_2ND_DETENT", 1, true), "missing row not logged once")
+lines = {}
+local untouched = hornet_rows()
+assert(bridge(untouched, { HOTAS = 13 }, nil, commands) == untouched and untouched.keyCommands[1].down == 3002
+    and #lines == 1, "missing Hornet command tables must leave the Hornet controls as they are")
+log = nil
+assert(#bridge(hornet_rows(), { HOTAS = 13 }, renamed, commands).keyCommands == 7,
+    "the profile must load where no log is available")
+assert(not pcall(bridge, nil, { HOTAS = 13 }, native, commands), "a missing profile cannot be returned")
 
 -- Reproduce the DCS Input/Data.lua sandbox contract. external_profile's
 -- second argument is what gives the installed profile its own valid `folder`;
@@ -234,25 +129,40 @@ local function exercise_wrapper(device_kind)
         end
         return real_dofile(path)
     end
-    local ok, wrapped = pcall(real_dofile,
-        (runtime_root .. "/F-23B-Player/Input/F-23B/") .. device_kind
-            .. "/default.lua")
+    -- Player control files belong to DCS. The profile must load without file access.
+    local old_require, old_device, old_io, old_os = require, deviceName, io, os
+    deviceName = "Fixture"
+    require, io, os = nil, nil, nil
+    local ok, wrapped = pcall(real_dofile, runtime_root .. "/F-23B-Player/Input/F-23B/"
+        .. device_kind .. "/default.lua")
+    require, deviceName, io, os = old_require, old_device, old_io, old_os
     dofile = real_dofile
     assert(ok, wrapped)
     assert(requested_path == hornet_folder .. "default.lua",
         device_kind .. " wrapper requested the wrong installed profile")
     assert(requested_folder == hornet_folder,
         device_kind .. " wrapper did not supply the installed profile folder")
-    assert(#wrapped.keyCommands == 7 and wrapped.keyCommands[7].down == 7777,
+    if device_kind == "keyboard" then
+        local center = wrapped.keyCommands[8]
+        assert(#wrapped.keyCommands == 8 and center.down == 9091 and center.value_down == 1
+            and not center.combos and not center.up and not center.pressed
+            and not center.cockpit_device_id, "expected one unbound flight recovery command")
+    else
+        assert(#wrapped.keyCommands == 7, "unexpected joystick command")
+    end
+    assert(wrapped.keyCommands[7].down == 7777,
         device_kind .. " wrapper dropped an unrelated Hornet control")
     for index = 1, 6 do
         assert(wrapped.keyCommands[index].down == expected[native_order[index]],
             device_kind .. " wrapper did not sequence a required weapon row")
     end
+    local combos = wrapped.keyCommands[6].combos
+    assert(#combos == 1 and combos[1].key == "SPACE", "wrapper changed default controls")
 end
 
-exercise_wrapper("keyboard")
-exercise_wrapper("joystick")
+for _, kind in ipairs({"keyboard", "joystick"}) do
+    exercise_wrapper(kind)
+end
 print("PASS: input overlay rewrites only trigger, weapon-release and A/A weapon-select rows")
-print("PASS: a release binding saved under the Hornet command moves once to the F-23B command, with a backup")
-print("PASS: keyboard and joystick wrappers preserve external Hornet profiles")
+print("PASS: a renamed or missing Hornet control leaves every other control in place")
+print("PASS: keyboard and joystick wrappers preserve external Hornet profiles without file access")

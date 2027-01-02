@@ -63,6 +63,28 @@ def ensure_closed():
             raise ValueError('Close DCS, its updater and ModelViewer before continuing')
 
 
+class RollbackIncomplete(RuntimeError):
+    pass
+
+
+def rollback(changes):
+    """Restore each attempted write independently, preserving concurrent edits."""
+    failures = []
+    for target, before, after in reversed(changes):
+        try:
+            current = target.read_bytes()
+            if current == before:
+                continue
+            if current != after:
+                raise ValueError('File changed again, refusing to overwrite')
+            atomic_write(target, before)
+            if target.read_bytes() != before:
+                raise ValueError('Restore verification failed')
+        except Exception as exc:
+            failures.append(f'Restore {target}: {exc}')
+    return failures
+
+
 def transact(changes):
     # Preflight BOTH families before either changes. Refuse a concurrent update.
     for target, before, _ in changes:
@@ -73,14 +95,15 @@ def transact(changes):
         for target, before, after in changes:
             if target.read_bytes() != before:
                 raise ValueError('DCS file changed during installation: ' + target.name)
-            atomic_write(target, after)
             done.append((target, before, after))
+            atomic_write(target, after)
             if target.read_bytes() != after:
                 raise ValueError('Write verification failed: ' + target.name)
-    except Exception:
-        for target, before, after in reversed(done):
-            if target.read_bytes() == after:
-                atomic_write(target, before)
+    except Exception as cause:
+        failures = rollback(done)
+        if failures:
+            raise RollbackIncomplete(
+                f'Write failed at {target}: {cause}\n' + '\n'.join(failures)) from cause
         raise
 
 
@@ -209,7 +232,7 @@ def main():
     try:
         ensure_closed()
         print(run(args.action, args.dcs_root, args.package_root))
-    except (OSError, ValueError, KeyError, subprocess.SubprocessError) as exc:
+    except (OSError, ValueError, KeyError, RollbackIncomplete, subprocess.SubprocessError) as exc:
         parser.exit(1, 'F-23B: ' + str(exc) + '\n')
 
 

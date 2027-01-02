@@ -65,6 +65,20 @@ int main() {
         && !rejectUndesignated(blockII, 0, &leader, &wingman)
         && !rejectUndesignated(malice, project, &debris, &wingman), "designation rule changed another seeker");
 
+    // Own-side aircraft are not lock candidates. Hostile, neutral and unknown sides keep the stock answer.
+    for (int own : {1, 2}) {
+        require(rejectFriendly(blockII, project, fighter, own, own)
+            && rejectFriendly(blockII, project, helicopter, own, own), "Block II seeker accepted a friendly aircraft");
+        require(!rejectFriendly(blockII, project, fighter, own, 3 - own)
+            && !rejectFriendly(blockII, project, fighter, own, 0)
+            && !rejectFriendly(blockII, project, fighter, own, -1), "friendly rule rejected another side");
+        require(!rejectFriendly(stock9X, project, fighter, own, own) && !rejectFriendly(malice, project, fighter, own, own)
+            && !rejectFriendly(blockII, 0, fighter, own, own), "friendly rule changed another seeker");
+        require(!rejectFriendly(blockII, project, wingPart, own, own), "friendly rule rejected a non-aircraft object");
+    }
+    require(!rejectFriendly(blockII, project, fighter, 0, 0) && !rejectFriendly(blockII, project, fighter, -1, -1),
+        "unknown own side rejected an aircraft");
+
     // Slot behaviour: one aligned vtable pointer, stock content required, exact restore.
     uintptr_t table[32]{};
     table[seekerLockDistanceSlot / 8] = reinterpret_cast<uintptr_t>(&stock_distance);
@@ -96,6 +110,6 @@ int main() {
     require(typeAccessorOffset(accessor) == 0x4fe, "type accessor offset");
     require(!typeAccessorOffset(otherRegister) && !typeAccessorOffset(noReturn) && !typeAccessorOffset(tooFar)
         && !typeAccessorOffset(nullptr), "unknown type accessor accepted");
-    std::puts("PASS: Block II flare rejection before launch and in flight, stock pass-through and slot restore");
+    std::puts("PASS: Block II flare rejection, designation rule, own-side exclusion, stock pass-through and slot restore");
     return 0;
 }

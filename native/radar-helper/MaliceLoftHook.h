@@ -6,6 +6,7 @@
 #include <cstring>
 #include <cstdint>
 #include <initializer_list>
+#include "NativeBuild.h"
 
 namespace f23radar {
 // Fixed, reviewed position-independent prologues only: no decoder or support for unknown builds.
@@ -16,7 +17,7 @@ class AlignedEntryHook {
     alignas(8) long long replacement = 0;
     std::array<unsigned char, 16> prologue{};
     size_t length = 0;
-    bool exchange(bool install) {
+    bool attempt(bool install) {
         if (!entry) return true;
         if (std::memcmp(entry+8, prologue.data()+8, length-8)) return false;
         long long stock; std::memcpy(&stock, prologue.data(), 8);
@@ -36,6 +37,7 @@ class AlignedEntryHook {
             if (item.th32OwnerProcessID != process || item.th32ThreadID == self) continue;
             if (count == handles.size()) { ok = false; break; }
             HANDLE thread = OpenThread(THREAD_SUSPEND_RESUME | THREAD_GET_CONTEXT, FALSE, item.th32ThreadID);
+            if (!thread && GetLastError() == ERROR_INVALID_PARAMETER) continue; // Exited since the snapshot.
             if (!thread) { ok = false; break; }
             handles[count++] = thread;
         } while (Thread32Next(snapshot, &item));
@@ -62,6 +64,14 @@ class AlignedEntryHook {
         while (suspended) ResumeThread(handles[--suspended]);
         for (size_t i = 0; i < count; ++i) CloseHandle(handles[i]);
         return ok;
+    }
+    // A thread can exit while the others are being paused. Try again before giving up.
+    bool exchange(bool install) {
+        for (int i = 0; i < 5; ++i) {
+            if (attempt(install)) return true;
+            Sleep(1);
+        }
+        return false;
     }
 public:
     void* trampoline() const { return relay ? relay+32 : nullptr; }
@@ -116,7 +126,7 @@ public:
     bool prepare(uintptr_t module, void* replacementFunction) {
         static constexpr unsigned char bytes[] =
             {0x40,0x53,0x48,0x83,0xec,0x60,0x80,0xb9,0x61,0x01,0x00,0x00,0x00};
-        return AlignedEntryHook::prepare(module+0x2ed4a0, replacementFunction, bytes, sizeof(bytes));
+        return AlignedEntryHook::prepare(module+loftEntry, replacementFunction, bytes, sizeof(bytes));
     }
 };
 }

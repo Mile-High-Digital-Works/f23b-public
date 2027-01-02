@@ -2,6 +2,7 @@
 // Exercise the compiled SDK callback path and the actual replacement Model.
 #include "../force-bridge/bridge.cpp"
 #include "core.hpp"
+#include "scratch_directory.hpp"
 #include <fitted_parameters.hpp>
 #include <cstdlib>
 #include <iostream>
@@ -245,48 +246,23 @@ int main() {
     check(roll_surface(250,0,0)==0,"settled wings keep neutral roll travel");
     // Use the actual start callback, with an isolated profile. File changes
     // during a flight cannot change active parameters until the next start.
-    const auto profile=std::filesystem::temp_directory_path()/("F23B-tuning-test-"+std::to_string(GetCurrentProcessId()));
+    const auto profile=scratch_directory(std::filesystem::temp_directory_path(),"F23B-tuning-test-");
     std::filesystem::create_directories(profile/"Config");std::filesystem::create_directories(profile/"Logs");
-    SetEnvironmentVariableW(L"F23B_SAVED_GAMES",profile.c_str());
+    check(SetEnvironmentVariableW(L"F23B_SAVED_GAMES",profile.c_str())!=0,"set isolated profile");
     auto start=reinterpret_cast<void(*)()>(f23b_select_callback("ed_fm_hot_start_in_air",reinterpret_cast<FARPROC>(&native_start)));
     start();const auto baseline=fitted_parameters();
     check(std::memcmp(&core::runtime_parameters,&baseline,sizeof(baseline))==0,"start without tuning is byte-identical");
     std::ofstream(profile/"Config/F23B-tuning.json")<<R"({"tau_roll":1000,"unknown":9})";
-#ifdef F23B_DEVELOPMENT_HOOKS
-    start();check(core::runtime_parameters.tau_roll==.4,"start applies clamped file");
-    std::ofstream(profile/"Config/F23B-tuning.json")<<R"({"tau_roll":0.025})";
-    runtime.model.step(.006,a,m,b,u);
-    check(core::runtime_parameters.tau_roll==.4,"file is not reread in simulation");
-    start();check(core::runtime_parameters.tau_roll==.025,"next aircraft start rereads file");
-    std::filesystem::rename(profile/"Config/F23B-tuning.json",profile/"tested-tuning.json");
-    start();check(std::memcmp(&core::runtime_parameters,&baseline,sizeof(baseline))==0,"absent file clears prior overrides");
-    std::ifstream tuning_log(profile/"Logs/F23B-tuning.log");
-    const std::string logged((std::istreambuf_iterator<char>(tuning_log)),std::istreambuf_iterator<char>());
-    check(logged.find("ignored unknown key: unknown")!=std::string::npos&&logged.find("applied tau_roll=0.4")!=std::string::npos,"runtime override log");
-    tuning_log.close();
-#else
     for(const auto* name:{"ed_fm_cold_start","ed_fm_hot_start","ed_fm_hot_start_in_air"}) {
         auto release_start=reinterpret_cast<void(*)()>(f23b_select_callback(name,reinterpret_cast<FARPROC>(&native_start)));
         release_start();
         check(std::memcmp(&core::runtime_parameters,&baseline,sizeof(baseline))==0,"release start ignores tuning file");
     }
     check(!std::filesystem::exists(profile/"Logs/F23B-tuning.log"),"release starts do not write tuning logs");
-#endif
-    const wchar_t* recorders[]={L"F23B_FORCE_BRIDGE_FIT",L"F23B_FORCE_BRIDGE_STATE",
-        L"F23B_FORCE_BRIDGE_MECHANICS",L"F23B_FORCE_BRIDGE_GROUND"};
-    for(const auto* recorder:recorders)SetEnvironmentVariableW(recorder,(profile/recorder).c_str());
     f23b_select_callback("ed_fm_get_param",reinterpret_cast<FARPROC>(&native_value));
     f23b_select_callback("ed_fm_get_internal_fuel",reinterpret_cast<FARPROC>(&native_fuel_value));
     auto simulate=reinterpret_cast<void(*)(double)>(f23b_select_callback("ed_fm_simulate",reinterpret_cast<FARPROC>(&native_simulation)));
     simulate(.06);
-    for(const auto* recorder:recorders) {
-#ifdef F23B_DEVELOPMENT_HOOKS
-        check(std::filesystem::exists(profile/recorder)&&std::filesystem::file_size(profile/recorder)>0,"development recorder writes samples");
-#else
-        check(!std::filesystem::exists(profile/recorder),"release ignores recorder variables");
-#endif
-        SetEnvironmentVariableW(recorder,nullptr);
-    }
     // Exercise the resolved native draw, command and simulate callbacks together.
     start();
     runtime.atmosphere={.9,322,4572};
@@ -325,11 +301,17 @@ int main() {
     command(148,1);
     simulate(.01);
     check(runtime.output.force_n.x==quarter,"a retract input does not clear drag before native movement");
-    check(force_for_brake(std::numeric_limits<float>::quiet_NaN())==clean,"invalid native brake sample clears drag");
+    check(force_for_brake(std::numeric_limits<float>::quiet_NaN())==quarter && args[21]==.25f,
+          "one invalid sample must retain the last brake deployment");
+    check(force_for_brake(0)==clean,"valid retraction must bypass grace interval");
     force_for_brake(1);
     draw(args.data(),21);
     simulate(.01);
-    check(runtime.output.force_n.x==clean,"short native draw buffer cannot retain stale brake drag");
+    check(runtime.output.force_n.x==extended,"short draw buffer must not instantly remove drag");
+    for(int k=0;k<20;++k) simulate(.01);
+    check(runtime.input.speedbrake==0. && runtime.output.force_n.x==clean,"persistent dropout expires");
+    check(force_for_brake(.25f)==quarter,"fresh travel after dropout");
+    check(force_for_brake(std::numeric_limits<float>::infinity())==quarter,"infinite sample ignored");
     force_for_brake(1);
     start();
     simulate(.01);
@@ -471,8 +453,8 @@ int main() {
           "outboard flaperons use their own native flap beneath partial braking");
     write_native_flaps=false;
     draw(args.data(),10);
-    check(args[9]==.25f&&runtime.input.flap_extension.left==.75,
-          "missing brake fraction removes the visible offset from the available side");
+    check(args[9]==.375f&&runtime.input.flap_extension.right==.25&&runtime.input.flap_extension.left==.75,
+          "short draw retains the visible brake offset without changing raw flap travel");
     draw(args.data(),args.size());
     check(args[9]==.375f&&args[10]==.875f&&runtime.input.flap_extension.left==.75,
           "a previously omitted side cannot feed its last brake offset into the flight model");
@@ -558,7 +540,10 @@ int main() {
     runtime.body.velocity_body_m_s = {600., 0., 0.};
     check(std::abs(left_thrust(-.55f)-dry)<.01,"air start clears prior engine correction");
     SetEnvironmentVariableW(L"F23B_SAVED_GAMES",nullptr);
-    std::filesystem::remove_all(profile);
+    // Only remove files this test writes. An unexpected child prevents cleanup.
+    for(const auto* item:{"Config/F23B-tuning.json","tested-tuning.json","Logs/F23B-tuning.log","Config","Logs"})
+        std::filesystem::remove(profile/item);
+    check(std::filesystem::remove(profile),"remove isolated test profile");
     std::cout<<"NATIVE SPEEDBRAKE PASS: deployment, automatic retraction, input forwarding, invalid samples and reset\n";
     std::cout<<"NATIVE GEAR PASS: independent leg positions, drag interpolation, retraction and input forwarding\n";
     std::cout<<"NATIVE FLAPS PASS: individual draw positions, partial lift and drag, and input forwarding\n";

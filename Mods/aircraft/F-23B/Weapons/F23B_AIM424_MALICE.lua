@@ -2,10 +2,12 @@
 -- Project-original MALICE simulation; public dimensions, project-defined flight tune.
 -- Independent weapon registered here; every stock AIM-120 definition stays unchanged.
 -- The F-23B radar DLL presents it to the Hornet as its AMRAAM store, F-23B player only.
--- Option C: ED stock AIM-120C game values plus the stated project rule.
+-- ED stock AIM-120C game values plus the stated project rule.
 -- Fuel = 680.4 * (51.26 / 161.48) * 2.15, split five to one.
 -- Burns = 6.5 * 2.4 and 6.5 * 2.7; impulse = 234 * 1.2 and 234 * 1.05.
 -- Start = 0.4; fallback = 0.4 + 15.6 + 2.1 * 11.0.
+-- The radar DLL compares the two fuel masses and burn times exactly
+-- (native/radar-helper/MaliceEnergy.h). Change them there in the same commit.
 -- These are DCS design choices. Range and terminal behavior require flights.
 -- Network designation and midcourse support use native Hornet MSI services.
 -- Model is a full-scale project approximation, not an official MALICE drawing.
@@ -23,8 +25,8 @@ local malice_warhead = enhanced_a2a_warhead(60.0, 340.0)
 local F23B_AIM424_MALICE = {
     category = CAT_AIR_TO_AIR,
     name = MALICE_NAME,
-    user_name = _("AIM-424 MALICE (F-23B project-defined)"),
-    displayName = _("AIM-424 MALICE - Active Radar AAM (project-defined)"),
+    user_name = _("AIM-424 MALICE"),
+    displayName = _("AIM-424 MALICE - Active Radar AAM"),
     display_name_short = "AIM-424",
     model = MALICE_MODEL,
     scheme = "aa_missile_amraam2",
@@ -327,9 +329,9 @@ local F23B_AIM424_MALICE = {
     },
 }
 
--- Project decision, September 29: reduce v3 drag by 20 percent for terminal energy.
+-- Reduced drag keeps energy for the terminal phase.
 -- Keep the 340 mm body, reference area, table shapes, and Mach 5 endpoint.
--- The multiplier is 0.84 * 0.8. Flight verification is recorded with v4.
+-- The multiplier is 0.84 * 0.8.
 for _, field in ipairs({"Cx0", "CxB"}) do
     for i, value in ipairs(F23B_AIM424_MALICE.fm[field]) do
         F23B_AIM424_MALICE.fm[field][i] = value * 0.672
@@ -341,7 +343,7 @@ declare_loadout({
     category = CAT_AIR_TO_AIR,
     CLSID = MALICE_CLSID,
     Picture = "us_AIM-120C.png",
-    displayName = _("AIM-424 MALICE (F-23B project-defined)"),
+    displayName = _("AIM-424 MALICE"),
     attribute = F23B_AIM424_MALICE.wsTypeOfWeapon,
     wsTypeOfWeapon = F23B_AIM424_MALICE.wsTypeOfWeapon,
     Count = 1,

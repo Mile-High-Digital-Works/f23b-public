@@ -13,9 +13,4 @@ local profile = external_profile(
 local bridge_commands = dofile(
     folder .. "../../../Cockpit/ExteriorVisuals/BridgeCommands.lua")
 local bridge = dofile(folder .. "../bridge_profile.lua")
-local path = deviceName and (require("lfs").writedir()
-    .. "Config/Input/F-23B/joystick/" .. deviceName .. ".diff.lua")
-local saved = path and loadfile(path)
-local diff = saved and saved()
-return bridge(profile, devices, hotas_commands, bridge_commands, diff and diff.keyDiffs,
-    diff and { path = path, diff = diff })
+return bridge(profile, devices, hotas_commands, bridge_commands)

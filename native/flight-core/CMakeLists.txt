@@ -28,6 +28,7 @@ target_include_directories(flight_core_tuning_test BEFORE PRIVATE "${fit_dir}" "
 add_test(NAME flight_core_tuning COMMAND flight_core_tuning_test)
 find_package(Python3 REQUIRED COMPONENTS Interpreter)
 add_test(NAME flight_core_segment_boundaries COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/calibration_replay_test.py")
+add_test(NAME flight_core_replay_safety COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/replay_test.py" "$<TARGET_FILE:flight_core_replay>")
 if(MSVC)
   target_compile_options(flight_core_replay PRIVATE /W4 /WX)
   target_compile_options(flight_core_offline PRIVATE /W4 /WX)

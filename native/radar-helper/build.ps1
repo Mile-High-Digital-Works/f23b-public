@@ -2,7 +2,7 @@
 param([string]$OutputDirectory = "$PSScriptRoot/../../build/native-radar")
 $ErrorActionPreference = 'Stop'
 New-Item -ItemType Directory -Path $OutputDirectory -Force | Out-Null
-& g++ -std=c++17 -O2 -Wall -Wextra -Werror -shared -static-libgcc -static-libstdc++ "$PSScriptRoot/Radar.cpp" -lbcrypt -o "$OutputDirectory/F23B_Radar.dll"
+& g++ -std=c++17 -O2 -Wall -Wextra -Werror -shared -s -static-libgcc -static-libstdc++ "$PSScriptRoot/Radar.cpp" -lbcrypt -o "$OutputDirectory/F23B_Radar.dll"
 if ($LASTEXITCODE) { throw 'Native radar build failed' }
 & g++ -std=c++17 -O2 -Wall -Wextra -Werror -static-libgcc -static-libstdc++ "$PSScriptRoot/RadarTune_test.cpp" -o "$OutputDirectory/RadarTune_test.exe"
 if ($LASTEXITCODE) { throw 'Native radar test build failed' }
@@ -26,10 +26,6 @@ if ($LASTEXITCODE) { throw 'MALICE energy tests failed' }
 if ($LASTEXITCODE) { throw 'MALICE recovery test build failed' }
 & "$OutputDirectory/MaliceRecovery_test.exe"
 if ($LASTEXITCODE) { throw 'MALICE recovery tests failed' }
-& g++ -std=c++17 -O2 -Wall -Wextra -Werror -static-libgcc -static-libstdc++ "$PSScriptRoot/SupportDiag_test.cpp" -o "$OutputDirectory/SupportDiag_test.exe"
-if ($LASTEXITCODE) { throw 'Support diagnostics test build failed' }
-& "$OutputDirectory/SupportDiag_test.exe"
-if ($LASTEXITCODE) { throw 'Support diagnostics tests failed' }
 & g++ -std=c++17 -O2 -Wall -Wextra -Werror -static-libgcc -static-libstdc++ "$PSScriptRoot/PayloadAlias_test.cpp" -o "$OutputDirectory/PayloadAlias_test.exe"
 if ($LASTEXITCODE) { throw 'Payload alias test build failed' }
 & "$OutputDirectory/PayloadAlias_test.exe"

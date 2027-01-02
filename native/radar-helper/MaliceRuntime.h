@@ -22,8 +22,7 @@ static f23radar::EnergyIdentity identities[2];
 static int identityCount = 0, status = 0;
 static bool active = false, nativeSupported = false;
 static uintptr_t weaponBase = 0;
-static f23radar::EnergyActions actions;
-static unsigned long long stockPasses = 0, threadMismatches = 0;
+static unsigned long long threadMismatches = 0;
 static DWORD timerApplyThread = 0, timerRestoreThread = 0, physicsThread = 0;
 static bool restored = true;
 static SRWLOCK lock = SRWLOCK_INIT;
@@ -40,20 +39,18 @@ static const void* (*chaffObjectType)(const void*){};
 static f23radar::RecoveryIdentity recoveryIdentities[2];
 // Independent startup status: -50/-53 identity, -51/-54 bytes/contract, -52/-55 install.
 static int chaffStatus = 0, recoveryStatus = 0;
-static unsigned long long chaffRejected = 0, recoveryFrames = 0, recoverySkips = 0;
 static std::unordered_map<void*, f23radar::RecoveryRecord> recoveryRecords;
 static f23radar::RecoveryRecord& recoveryRecord(void* block) {
     auto& record = recoveryRecords[field<void*>(block, 0x10)];
     // The full-state contract can fail while this header remains readable. Do not read through a
     // short block merely to report its failure. identify() has already checked the system pointer.
     if (accessible(block, 0x178))
-        record.observe(field<double>(block, 0x170), field<unsigned char>(block, 0x167) != 0);
+        record.observe(field<double>(block, 0x170));
     return record;
 }
 static void skipRecovery(void* block, const char* check) {
     auto& record = recoveryRecord(block);
     if (!record.fail()) return;
-    ++recoverySkips;
     char line[224];
     const auto id = static_cast<unsigned long long>(reinterpret_cast<uintptr_t>(field<void*>(block, 0x10)));
     std::snprintf(line, sizeof(line), "ERROR MALICE recovery: missile_id=%llx check=%s; this missile retains native guidance", id, check);
@@ -199,13 +196,8 @@ static f23radar::EnergyState& stateFor(void* guidance, double age) {
         value = {};
     }
     const double range = field<double>(guidance, 0x178);
-    if (!value.loftPlanned && value.initialize(age, range,
-        field<double>(guidance, 0x1b0)+field<double>(guidance, 0x228))) {
-        char line[256];
-        std::snprintf(line, sizeof(line), "MALICE loft plan: missile_id=%llx launch_range=%.3f gain=%.6f end_range=%.3f",
-            static_cast<unsigned long long>(reinterpret_cast<uintptr_t>(system)), range, value.loftGain, value.loftEnd);
-        messages.emplace_back(line);
-    }
+    if (!value.loftPlanned)
+        value.initialize(age, range, field<double>(guidance, 0x1b0)+field<double>(guidance, 0x228));
     value.lastAge = age;
     return value;
 }
@@ -218,22 +210,8 @@ static double loft(void* block, double time) {
     const double range = field<double>(block, 0x180), altitude = field<double>(block, 0x1b0);
     const double speed = field<double>(block, 0x190);
     const double result = value.loft(original, range, altitude, field<double>(block, 0x170), speed);
-    if (!value.loftStopped && !value.ceilingReported && value.coastApex(altitude, speed) >= f23radar::loftCeiling) {
-        value.ceilingReported = true; char line[256];
-        std::snprintf(line, sizeof(line), "MALICE loft ceiling: missile_id=%llx time=%.3f range=%.3f altitude=%.3f speed=%.1f climb_sine=%.4f",
-            static_cast<unsigned long long>(reinterpret_cast<uintptr_t>(field<void*>(block, 0x10))),
-            field<double>(block, 0x170), range, altitude, speed, value.climbSine);
-        messages.emplace_back(line);
-    }
     if (value.loftStopped) {
         const unsigned char disabled = 0; std::memcpy(static_cast<char*>(block)+0x162, &disabled, 1);
-        if (!value.loftReported) {
-            value.loftReported = true; char line[256];
-            std::snprintf(line, sizeof(line), "MALICE loft end: missile_id=%llx time=%.6f range=%.3f altitude=%.3f",
-                static_cast<unsigned long long>(reinterpret_cast<uintptr_t>(field<void*>(block, 0x10))),
-                field<double>(block, 0x170), range, field<double>(block, 0x1b0));
-            messages.emplace_back(line);
-        }
     }
     return result;
 }
@@ -241,8 +219,7 @@ static double guidance(void* block, double time) {
     int before = -1;
     { Guard guard; if (identify(block, false) && accessible(block, 0x230)) {
         observePhysicsThread(); before = field<int>(block, 0x158);
-      }
-      else ++stockPasses; }
+      } }
     const double result = nativeGuidance(block, time);
     if (before >= 0) {
         Guard guard;
@@ -256,7 +233,7 @@ static double guidance(void* block, double time) {
     return result;
 }
 static double engine(void* block, double time) {
-    bool fired = false; double seekerAge = -1, range = 0; void* system = nullptr;
+    bool fired = false; void* system = nullptr;
     {
         Guard guard;
         if (auto id = identify(block, true)) {
@@ -271,17 +248,7 @@ static double engine(void* block, double time) {
                     const double believed = field<double>(gp, 0x180), speed = field<double>(gp, 0x190);
                     fired = value.ignite(field<int>(boost, 0x100), field<int>(block, 0x100),
                         field<double>(block, 0x108), field<double>(block, 0x130), believed, speed);
-                    if (value.withheld && !value.withheldReported) {
-                        value.withheldReported = true; char line[256];
-                        std::snprintf(line, sizeof(line), "MALICE pulse withheld: missile_id=%llx range=%.3f closing=%.1f speed=%.1f time_to_go=%.2f limit=%.1f",
-                            static_cast<unsigned long long>(reinterpret_cast<uintptr_t>(system)), believed, value.closing, speed,
-                            value.timeToGo(believed, speed), f23radar::minimumPulseTime);
-                        messages.emplace_back(line);
-                    }
                     if (fired) {
-                        seekerAge = value.seekerAge; range = field<double>(gp, 0x180);
-                        // Classify the actual action target immediately before the single native switch call.
-                        actions.record(field<void*>(block, 8) == id->march);
                         nativeSwitch(block, 1);
                     }
                 } else if (status == 1 && !it->second.withheld) {
@@ -297,12 +264,6 @@ static double engine(void* block, double time) {
         }
     }
     const double result = nativeEngine(block, time);
-    if (fired) {
-        Guard guard; char line[256];
-        std::snprintf(line, sizeof(line), "MALICE pulse: missile_id=%llx time=%.6f seeker_time=%.6f range=%.3f fuel_kg=77.39472752 duration=17.55",
-            static_cast<unsigned long long>(reinterpret_cast<uintptr_t>(system)), field<double>(block, 0x108), seekerAge, range);
-        messages.emplace_back(line);
-    }
     return result;
 }
 
@@ -330,19 +291,7 @@ static double wcse(void* block, double time) {
         auto it = holdRecords.find(block);
         if (it != holdRecords.end()) {
             auto& record = it->second;
-            const int change = record.apply(query, now);
-            if (change) {
-                char line[256];
-                const auto id = static_cast<unsigned long long>(reinterpret_cast<uintptr_t>(field<void*>(block, 0x10)));
-                if (change == 1)
-                    std::snprintf(line, sizeof(line), "MALICE support hold: missile_id=%llx target=%u model_time=%.3f",
-                        id, record.target, now);
-                else
-                    std::snprintf(line, sizeof(line), "MALICE support hold end: missile_id=%llx target=%u model_time=%.3f held_s=%.1f reason=%s",
-                        id, record.target, now, now-record.holdStart,
-                        query.granted ? "track" : "refused");
-                messages.emplace_back(line);
-            }
+            record.apply(query, now);
         }
         // Records of ended missiles: the engine stops simulating their blocks.
         if (holdRecords.size() > 64)
@@ -374,7 +323,6 @@ static int candidate(void* handler, void* object) {
         const auto type = category == 0x100 && chaffObjectType ? chaffObjectType(moving) : nullptr;
         if (accessible(type, sizeof(f23radar::WsType))
             && f23radar::rejectMaliceChaff(isMalice, category, field<uint16_t>(type, 4))) {
-            Guard guard; ++chaffRejected;
             return 0;  // Continue enumeration without scoring or consuming a candidate slot.
         }
     }
@@ -382,12 +330,11 @@ static int candidate(void* handler, void* object) {
 }
 
 static void terminal(void* block, double step) {
-    bool useFallback = false, isMalice = false;
+    bool useFallback = false;
     double insAge = -1;
     {
         Guard guard;
         if (recoveryStatus == 1) if (auto id = identify(block, false)) {
-            isMalice = true;
             auto& record = recoveryRecord(block);
             if (record.enabled(recoveryStatus)) {
                 const auto& sensors = recoveryIdentities[id-identities];
@@ -409,24 +356,6 @@ static void terminal(void* block, double step) {
     if (useFallback && !f23radar::writeInertialReferences(block, step, nativeSeekerControl, accessible)) {
         Guard guard; useFallback = false;
         skipRecovery(block, "reference-writer");
-    }
-    if (isMalice) {
-        Guard guard;
-        auto& record = recoveryRecord(block);
-        if (useFallback != record.running) {
-            char line[256];
-            const auto id = static_cast<unsigned long long>(reinterpret_cast<uintptr_t>(field<void*>(block, 0x10)));
-            if (useFallback)
-                std::snprintf(line, sizeof(line), "MALICE lost-lock fallback: missile_id=%llx model_time=%.3f loss_s=%.3f ins_age_s=%.3f",
-                    id, modelTime ? modelTime() : record.age, record.lossStart < 0 ? 0 : record.age-record.lossStart, insAge);
-            else
-                std::snprintf(line, sizeof(line), "MALICE lost-lock fallback end: missile_id=%llx model_time=%.3f reason=%s ins_age_s=%.3f",
-                    id, modelTime ? modelTime() : record.age,
-                    record.failed ? "failed" : field<unsigned char>(block, 0x167) ? "signal"
-                        : insAge >= f23radar::recoveryFreshSeconds ? "stale" : "mode", insAge);
-            messages.emplace_back(line); record.running = useFallback;
-        }
-        if (useFallback) ++recoveryFrames;
     }
     // No mutex around native calls: inertial guidance calls the existing loft hook.
     if (useFallback) {
@@ -453,9 +382,9 @@ static void startRecovery(void* malice, void* stock, int planned) {
     nativeCandidate = reinterpret_cast<Candidate>(weaponBase+f23radar::chaffCallbackThunk);
     chaffStatus = !knownSensors ? -50
         : !chaffObjectType || !check(f23radar::chaffCallbackThunk, thunk, sizeof(thunk))
-          || !check(0x314210, callback, sizeof(callback))
-          || !accessible(reinterpret_cast<void*>(weaponBase+0x3be5e8), 8)
-          || field<uintptr_t>(reinterpret_cast<void*>(weaponBase), 0x3be5e8) != reinterpret_cast<uintptr_t>(chaffObjectType)
+          || !check(f23radar::chaffCallback, callback, sizeof(callback))
+          || !accessible(reinterpret_cast<void*>(weaponBase+f23radar::importMovingObjectType), 8)
+          || field<uintptr_t>(reinterpret_cast<void*>(weaponBase), f23radar::importMovingObjectType) != reinterpret_cast<uintptr_t>(chaffObjectType)
           || !chaffHook.prepare(reinterpret_cast<uintptr_t*>(weaponBase+f23radar::chaffCallbackSlot),
               weaponBase+f23radar::chaffCallbackThunk, reinterpret_cast<void*>(&candidate)) ? -51
         : !chaffHook.install() ? -52 : 1;
@@ -472,7 +401,7 @@ static void startRecovery(void* malice, void* stock, int planned) {
               terminalEntry, sizeof(terminalEntry)) ? -54 : 1;
     nativeTerminal = reinterpret_cast<f23radar::GuidanceStep>(terminalHook.trampoline());
     if (recoveryStatus == 1 && !terminalHook.install()) recoveryStatus = -55;
-    for (const auto item : {std::pair<const char*, int>{"chaff filter", chaffStatus}, {"recovery", recoveryStatus}})
+    for (const auto& item : {std::pair<const char*, int>{"chaff filter", chaffStatus}, {"recovery", recoveryStatus}})
         if (item.second != 1) {
             char line[128];
             std::snprintf(line, sizeof(line), "ERROR MALICE %s unavailable (code %d); other features retained", item.first, item.second);
@@ -499,6 +428,9 @@ static void stop() {
     else messages.emplace_back("ERROR MALICE energy: cleanup check failed");
 }
 static int start(void* malice, void* stock) {
+    // A clean-up that failed when the last mission ended is tried again here, so it cannot keep
+    // this mission's MALICE features off. If it fails again, the status and its log line remain.
+    if (status == -46) stop();
     if (status != 0) return status;
     if (!nativeSupported) return status = -34;
     weaponBase = reinterpret_cast<uintptr_t>(GetModuleHandleW(L"WeaponBlocks.dll"));
@@ -555,8 +487,8 @@ static int start(void* malice, void* stock) {
         : !wcseHook.install() ? -49 : 1;
     startRecovery(malice, stock, planned);
     Guard guard;
-    identityCount = planned; states.clear(); holdRecords.clear(); actions = {}; stockPasses = 0;
-    recoveryRecords.clear(); chaffRejected = 0; recoveryFrames = 0; recoverySkips = 0;
+    identityCount = planned; states.clear(); holdRecords.clear();
+    recoveryRecords.clear();
     physicsThread = 0; timerRestoreThread = 0; threadMismatches = 0;
     active = true; restored = false; status = 1;
     if (holdStatus != 1) {
@@ -565,15 +497,6 @@ static int start(void* malice, void* stock) {
         messages.emplace_back(line);
     }
     return status;
-}
-static std::string diagnostics() {
-    Guard guard; char line[800];
-    std::snprintf(line, sizeof(line), "status=%d active=%d pulse_actions=%llu stock_actions=%llu stock_passes=%llu guidance_hook=%d engine_hook=%d restored=%d timer_apply_thread=%lu timer_restore_thread=%lu physics_thread=%lu thread_mismatches=%llu hold_status=%d datalink_hook=%d holds=%llu chaff_status=%d chaff_hook=%d chaff_rejected=%llu recovery_status=%d recovery_hook=%d fallback_frames=%llu recovery_skips=%llu",
-        status, active, actions.malice, actions.stock, stockPasses, guidanceHook.installed(), engineHook.installed(), restored,
-        static_cast<unsigned long>(timerApplyThread), static_cast<unsigned long>(timerRestoreThread),
-        static_cast<unsigned long>(physicsThread), threadMismatches, holdStatus, wcseHook.installed(), supportHolds.load(),
-        chaffStatus, chaffHook.installed(), chaffRejected, recoveryStatus, terminalHook.installed(), recoveryFrames, recoverySkips);
-    return line;
 }
 static bool nextMessage(std::string& message) {
     Guard guard;

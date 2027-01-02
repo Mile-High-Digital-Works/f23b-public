@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "../flight-core/bridge_model.hpp"
 #include "../flight-core/bridge_context.hpp"
+#include "ground_contact.hpp"
+#include <limits>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -57,7 +59,39 @@ void check_approach_wind() {
     }
     core::sdk_pitch_rad=saved_pitch;
 }
+void contact_tests() {
+    f23b::bridge::GroundContact contact;
+    auto step = [&](double compression, double force, double dt=.054) {
+        contact.sample(1,compression,force);
+        contact.sample(2,compression,0);
+        return contact.update({0,compression,compression},dt);
+    };
+    require(contact.update({.1,.1,.1},.01), "ground start lost before feedback");
+    require(step(1,1000) && step(.98,1000) && step(.90,0) && step(.82,0) && step(.74,0),
+            "startup settling mistaken for liftoff");
+    auto support = [&] {
+        for (int i=0; i<5; ++i) require(step(.5,1000), "single loaded wheel lost");
+    };
+    support();
+    require(step(.4,0,.3) && step(.3,10), "one zero sample released contact");
+    require(step(.29,0) && step(.25,0,.04) && !step(.2,0,.02), "unload timing");
+    require(step(.21,10), "touchdown delayed");
+    support();
+    require(step(.4,0) && step(.4,0), "constant compression lost");
+    support();
+    require(step(.4,0) && step(.41,0), "recompression ignored");
+    support();
+    require(step(.4,0) && step(.3,std::numeric_limits<double>::quiet_NaN()),
+            "invalid load treated as zero");
+    support();
+    require(step(.4,0), "unload started too soon");
+    contact.sample(1,.3,0);
+    require(contact.update({0,.3,.3},.054), "missing wheel treated as unloaded");
+    require(!step(0,0) && step(.3,0) && step(.2,0) && step(.1,0),
+            "compression fallback lost after airborne reset");
+}
 int main() {
+    contact_tests();
     check_approach_wind();
     Atmosphere air;
     MassState mass;

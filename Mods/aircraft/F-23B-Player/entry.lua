@@ -18,7 +18,7 @@ declare_plugin(self_ID, {
     displayName = _("F-23B Black Widow II Player"),
     fileMenuName = _("F-23B Black Widow II Player"),
     shortName = "F-23B Player",
-    version = "1.6.1",
+    version = "1.6.2",
     state = "installed",
     developerName = _("F-23B Community Project"),
     info = _("F-23B Black Widow II player relationship. Requires the F-23B Core and an installed and activated DCS: F/A-18C."),
@@ -62,7 +62,7 @@ derivative_flight_model.config_path = hornet_config
 derivative_flight_model.user_options = aircraft_type
 
 -- Handling configuration using the native registration interface
--- measured in the 334902c parameter flights. DCS axes are X roll, Y yaw,
+-- measured in flight. DCS axes are X roll, Y yaw,
 -- Z pitch; component 4 is Ixy. Allocate a new vector so the stock Hornet
 -- remains unchanged. Scale the cross term consistently with the roll axis
 -- to preserve normalized roll/yaw coupling and a valid inertia tensor.
@@ -75,13 +75,13 @@ derivative_flight_model.moment_of_inertia = {
 }
 
 -- SPDX-License-Identifier: MIT
--- Experimental measured gear fit. Execute after allocating derivative_flight_model.
+-- Measured gear fit. Execute after allocating derivative_flight_model.
 -- Position/radius come from the model geometry record. Spring/damping are
 -- development estimates; this is not a claim of measured YF-23 strut behavior.
 local configure_ground = function(derivative_flight_model, FA18C)
 -- Provisional F-23 mass layout: ahead of the mains and on the engine-axis plane.
 -- Keeping the Hornet's vertical CG with the lower F-23 thrust axes caused an
--- untrimmable low-speed power-on pitch moment at 9ac6a23. This is an explicit
+-- untrimmable low-speed power-on pitch moment. This is an explicit
 -- simulator design assumption, not measured YF-23 mass-property data.
 derivative_flight_model.center_of_mass = { -0.65, -0.320670754, 0.0 }
 derivative_flight_model.suspension = {}

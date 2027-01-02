@@ -18,7 +18,7 @@ inline constexpr double nose_lateral_limit_m_s2 = 0.3 * 9.80665;
 
 // Returns the nosewheel angle that gives the Hornet turn radius on the F-23 wheelbase.
 inline double nose_wheel_yaw(double native_rad) {
-    if (!std::isfinite(native_rad) || native_rad == 0.0) return native_rad;
+    if (!std::isfinite(native_rad) || native_rad == 0.0) return 0.;
     const double magnitude = std::min(std::abs(native_rad), nose_yaw_limit_rad);
     const double scaled = std::atan(std::tan(magnitude) * wheelbase_ratio);
     return std::copysign(std::min(scaled, nose_yaw_limit_rad), native_rad);

@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: MIT
 // Free six-axis replay. Only the first row supplies position, velocity and rates.
 #include "core.hpp"
+#include "scratch_directory.hpp"
+#include <limits>
 #include <fitted_parameters.hpp>
 #ifdef INSTALLED_CONTROL
 #include "installed_control.hpp"
@@ -37,23 +39,60 @@ struct Row {
     // altitude,ix,iy,iz. Attitude and velocity after row 1 are reference only.
     std::array<double,27> v{};
 };
-int main(int argc,char**argv) {
+namespace fs=std::filesystem;
+struct Stage {
+    fs::path directory;
+    ~Stage() {
+        std::error_code ignored;
+        fs::remove(directory/"result.csv",ignored);
+        fs::remove(directory,ignored);
+    }
+};
+int main(int argc,char**argv) try {
     if(argc!=3) return 2;
-    std::ifstream in(argv[1]);std::ofstream out(argv[2]);
-    if(!in||!out) return 2;
-    std::string line;std::getline(in,line);std::vector<Row> rows;
+    const fs::path source(argv[1]),destination(argv[2]);
+    std::ifstream in(source);
+    std::string line;
+    if(!std::getline(in,line)) throw std::runtime_error("missing input or header");
+    std::vector<Row> rows;
     while(std::getline(in,line)) {
-        std::istringstream s(line);std::string cell;Row r;
-        for(auto&v:r.v) { if(!std::getline(s,cell,',')) throw std::runtime_error("short row");v=std::stod(cell); }
+        std::istringstream s(line);
+        Row r;
+        for(std::size_t j=0;j<r.v.size();++j) {
+            if(!(s>>r.v[j])||!std::isfinite(r.v[j])||
+               (j+1<r.v.size()&&s.get()!=',')) {
+                std::cerr<<"invalid data row "<<rows.size()+1<<", column "<<j+1<<'\n';
+                return 2;
+            }
+        }
+        if(!(s>>std::ws).eof())throw std::runtime_error("unexpected extra input columns");
+        if(!rows.empty()) {
+            const double span=r.v[0]-rows.back().v[0];
+            if(!(span>0)||std::ceil(span/.006)>std::numeric_limits<int>::max()) {
+                std::cerr<<"invalid timestamp at data row "<<rows.size()+1<<'\n';
+                return 3;
+            }
+        }
         rows.push_back(r);
     }
-    if(rows.size()<2) return 2;
+    if(in.bad()||!in.eof()||rows.size()<2) throw std::runtime_error("incomplete replay input");
+    if(fs::is_symlink(destination)||(fs::exists(destination)&&
+       (!fs::is_regular_file(destination)||fs::equivalent(source,destination))))
+        throw std::runtime_error("unsafe replay destination");
+    Stage stage{scratch_directory(destination.parent_path(),".replay-")};
+    const auto staged=stage.directory/"result.csv";
+    std::ofstream out;
+    out.exceptions(std::ios::failbit|std::ios::badbit);
+    out.open(staged);
+#ifndef INSTALLED_CONTROL
     const auto parameters=fitted_parameters();
+    bool recovery=false;
+#endif
     auto initial=rows.front().v;
     Rotation rotation=Rotation::initial(initial[17],initial[18],initial[19]);
     Vec3 velocity{initial[11],initial[12],initial[13]},omega{initial[20],initial[21],initial[22]};
     double altitude=initial[23];
-    bool all_valid=true;
+    std::size_t row_number=0;
 #ifdef INSTALLED_CONTROL
     InstalledControl installed;
 #endif
@@ -76,11 +115,17 @@ int main(int argc,char**argv) {
         auto result=installed.step(state,input,altitude,dt);
         state.normal_g=result.force.y/(state.mass*gravity);
 #else
+        recovery=recovery_switch(recovery,parameters,state);
+        state.recovery_active=recovery;
         auto sensed=evaluate(parameters,state,input);
         state.normal_g=sensed.force.y/(state.mass*gravity);
         auto result=evaluate(parameters,state,input);
 #endif
-        all_valid=all_valid&&result.valid;
+        if(!result.valid) {
+            std::cerr<<"invalid evaluation at data row "<<row_number<<", time "
+                     <<std::setprecision(17)<<a[0]<<", valid=0\n";
+            throw std::domain_error("replay failed");
+        }
         if(dt>0&&result.valid) {
             Vec3 acceleration=rotation.turn(result.force+Vec3{a[4],0,0})*(1/state.mass)+Vec3{0,-gravity,0};
             Vec3 angular_momentum={state.inertia.x*omega.x,state.inertia.y*omega.y,state.inertia.z*omega.z};
@@ -92,15 +137,15 @@ int main(int argc,char**argv) {
         return std::array<double,23>{a[0],speed*knots_per_m_s*std::sqrt(a[1]/sea_level_density),
           speed*knots_per_m_s,speed/a[2],altitude/.3048,state.alpha*180/3.141592653589793,
           state.beta*180/3.141592653589793,state.normal_g,omega.x*180/3.141592653589793,
-          omega.y*180/3.141592653589793,omega.z*180/3.141592653589793,all_valid?1.:0.,
+          omega.y*180/3.141592653589793,omega.z*180/3.141592653589793,1.,
           state.pitch*180/3.141592653589793,state.bank*180/3.141592653589793,
           std::atan2(fwd.z,fwd.x)*180/3.141592653589793,velocity.x,velocity.y,velocity.z,
           result.load_command,result.dynamic_pressure,result.force.x,result.force.y,result.force.z};
     };
     for(std::size_t i=0;i<rows.size();++i) {
+        row_number=i+1;
         if(i>0) {
             const double span=rows[i].v[0]-rows[i-1].v[0];
-            if(!(span>0)) return 3;
             // Follow the recorded 0.006-s game step, including long-frame substeps.
             const int n=std::max(1,static_cast<int>(std::ceil(span/.006)));
             for(int k=0;k<n;++k) {
@@ -111,9 +156,20 @@ int main(int argc,char**argv) {
         }
         auto result=observe(rows[i].v,0);
         for(std::size_t j=0;j<result.size();++j) {
+            if(!std::isfinite(result[j])) {
+                std::cerr<<"non-finite output at data row "<<row_number<<", time "<<result[0]<<", valid=0\n";
+                return 4;
+            }
             out<<(j?",":"")<<result[j];
         }
         out<<'\n';
     }
+    out.close();
+    fs::rename(staged,destination);
     std::cout<<"FREE REPLAY "<<rows.size()<<" rows\n";
+}
+catch(const std::domain_error&) { return 4; }
+catch(const std::exception& error) {
+    std::cerr<<error.what()<<'\n';
+    return 2;
 }

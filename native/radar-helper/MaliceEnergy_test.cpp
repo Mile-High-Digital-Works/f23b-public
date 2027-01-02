@@ -34,9 +34,6 @@ static double replacement(void*, double) { return 3; }
 
 int main() {
     using namespace f23radar;
-    EnergyActions actions;
-    actions.record(true); actions.record(false); actions.record(true);
-    CHECK(actions.malice == 2 && actions.stock == 1);
     EnergyState pulse;
     pulse.observe(0, 2, 2); CHECK(pulse.seekerAge == -1);
     pulse.observe(0, 1, 8); CHECK(pulse.seekerAge == 8);

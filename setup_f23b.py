@@ -8,6 +8,7 @@ import argparse
 import hashlib
 import json
 import os
+import re
 from pathlib import Path, PurePosixPath
 import shutil
 import subprocess
@@ -18,16 +19,20 @@ import zipfile
 import native_patch
 
 MODULES = ('F-23B', 'F-23B-Player')
-RELEASE_VERSION = 'v1.6.1'
+RELEASE_VERSION = 'v1.6.2'
 STATE = '.f23b-install'  # Earlier releases kept their receipt in the DCS profile.
 DOCS = 'F-23B-docs'
 MANIFEST = DOCS + '/release.json'
 KNEEBOARD_PAGE = 'Kneeboard/F-23B/F-23B-Quick-Reference.jpg'
+PRACTICE_PAGES = tuple(f'Kneeboard/F-23B/F-23B-{title}.jpg' for title in (
+    '02-Startup', '03-Departure', '04-Approach', '05-Recovery', '06-Navigation'))
+MANAGED_PAGES = frozenset((KNEEBOARD_PAGE, *PRACTICE_PAGES))
 OCTOBER_3_RELEASE = '40c67d86716bb002726db2da89c9ddfbffc26358'
 V14_RELEASE = 'f2cd004b6ec587cca88dda921eb3e23641232246'
-UNMANAGED = 'Move the existing F-23B aircraft, supplied liveries, docs and quick-reference card to a backup location, then run setup again.'
+UNMANAGED = 'Move the existing F-23B aircraft, supplied liveries, docs and supplied kneeboard cards to a backup location, then run setup again.'
 CONNECTION_OFF = ('The F-23B weapon and radar connection is OFF for this DCS build. '
-                  'Radar missile launches, including stock AIM-120C, are blocked. '
+                  'Stock radar missiles such as AIM-120C follow native Hornet launch rules. '
+                  'The F-23B friendly-target check is off. '
                   'MALICE, Block II, project HARM operation, radar upgrades and the 640 NM SA scale are unavailable. '
                   'Flight, the native Hornet cockpit and radar, bays, lights and liveries remain available. '
                   'Check the supported DCS version at https://github.com/Mile-High-Digital-Works/f23b-public/releases/latest.')
@@ -89,7 +94,7 @@ def regular_tree(path, recursive=True):
 
 
 def payload_roots(files):
-    """Manage individual livery folders and the single supplied kneeboard page."""
+    """Manage individual livery folders and individual supplied kneeboard cards."""
     roots = set()
     for name in files:
         parts = PurePosixPath(name).parts
@@ -101,8 +106,8 @@ def payload_roots(files):
             roots.add('/'.join(parts[:3]))
         elif len(parts) > 1 and parts[0] == DOCS:
             roots.add(DOCS)
-        elif name == KNEEBOARD_PAGE:
-            roots.add(KNEEBOARD_PAGE)
+        elif name in MANAGED_PAGES:
+            roots.add(name)
         else:
             raise ValueError('Unexpected installation path: ' + name)
     return roots
@@ -139,29 +144,73 @@ def receipt_directory(profile):
     return base / 'F-23B' / 'installs' / key
 
 
-def installed_files(profile, roots):
-    result = {}
-    for root in roots:
+def managed_paths(profile, roots):
+    """Visit exactly the roots Setup replaces. Abort on inaccessible directories."""
+    def fail(error):
+        raise error
+
+    for root in sorted(roots):
         folder = profile / root
-        regular_tree(folder, recursive=root != KNEEBOARD_PAGE)
-        if root == KNEEBOARD_PAGE:
-            if folder.exists():
-                if not folder.is_file():
-                    raise ValueError(UNMANAGED)
-                result[root] = native_patch.sha(folder.read_bytes())
+        regular_tree(folder, recursive=False)
+        try:
+            folder.stat()
+        except FileNotFoundError:
             continue
-        if folder.is_file():
+        if root in MANAGED_PAGES:
+            if not folder.is_file():
+                raise ValueError(UNMANAGED)
+            yield root
+            continue
+        if not folder.is_dir():
             raise ValueError(UNMANAGED)
-        for file in folder.rglob('*'):
-            if file.is_file():
-                result[file.relative_to(profile).as_posix()] = native_patch.sha(file.read_bytes())
-    return result
+        for directory, folders, files in os.walk(folder, onerror=fail):
+            for child in folders + files:
+                regular_tree(Path(directory) / child, recursive=False)
+            for name in files:
+                yield (Path(directory) / name).relative_to(profile).as_posix()
+
+
+def installed_files(profile, roots):
+    return {name: native_patch.sha((profile / name).read_bytes())
+            for name in managed_paths(profile, roots)}
+
+
+LISTED_FILES = 20  # Keeps the message inside one dialog. The rest are counted.
+
+
+def listed(names):
+    names = sorted(names)
+    more = len(names) - LISTED_FILES
+    return '\n'.join(names[:LISTED_FILES]) + (f'\n... and {more} more' if more > 0 else '')
+
+
+def added_file_notice(names, catalog):
+    """Name every added file at once, so one pass is enough to move them all."""
+    names = sorted(names)
+    previous = any(name in item['files'] for name in names for item in catalog)
+    if len(names) == 1:
+        hint = ' An older release included this path. Check for a ZIP overlay.' if previous else ''
+        return f'Preserve this added file outside the installation before continuing: {names[0]}.{hint}'
+    hint = '\nAn older release included some of these paths. Check for a ZIP overlay.' if previous else ''
+    return ('Preserve these added files outside the installation before continuing:\n'
+            + listed(names) + hint)
+
+
+def changed_file_notice(profile, names):
+    names = sorted(names)
+    if len(names) == 1:
+        return 'Move this changed file to a backup location before continuing: ' + str(profile / names[0])
+    return ('Move these changed files to a backup location before continuing:\n'
+            + listed(str(profile / name) for name in names))
 
 
 def manual_install(profile, candidates):
     for candidate in candidates:
         expected = candidate['files']
-        if expected and installed_files(profile, payload_roots(expected)) == expected:
+        actual = installed_files(profile, payload_roots(expected))
+        if actual.keys() > expected.keys() and all(actual[n] == h for n, h in expected.items()):
+            raise ValueError(added_file_notice(actual.keys() - expected.keys(), candidates))
+        if expected and actual == expected:
             return dict(source_commit=candidate['source_commit'], files=expected,
                         profile=str(profile))
     raise ValueError(UNMANAGED)
@@ -187,7 +236,7 @@ def selected_folders(dcs, profile):
     return dcs, profile
 
 
-def verify_installation(dcs, profile, archive):
+def verification_result(dcs, profile, archive):
     dcs, profile = selected_folders(dcs, profile)
     requirements = DOCS + '/dcs-requirements.json'
     catalog_path = DOCS + '/known-installations.json'
@@ -196,7 +245,8 @@ def verify_installation(dcs, profile, archive):
         release = json.loads(manifest)
         bundled_requirements = package.read(requirements)
         catalog = json.loads(package.read(catalog_path))['releases']
-    bundled = dict(name=release['name'], files={**release['files'], MANIFEST: native_patch.sha(manifest)})
+    bundled = dict(name=release['name'], source_commit=release['corresponding_source_commit'],
+                   files={**release['files'], MANIFEST: native_patch.sha(manifest)})
 
     try:
         regular_tree(profile / MANIFEST, recursive=False)
@@ -207,12 +257,25 @@ def verify_installation(dcs, profile, archive):
                       if installed_manifest and item['files'].get(MANIFEST) == installed_manifest), None)
     reference = installed or bundled
     expected = reference['files']
-    payload_roots(expected)
+    roots = payload_roots(expected)
+    extras = []
+    incomplete = []
+    for root in sorted(roots):
+        try:
+            extras.extend(n for n in managed_paths(profile, [root]) if n not in expected)
+        except (ValueError, OSError):
+            incomplete.append(root)
 
-    report = ['F-23B installation check', f'Profile: {profile}', f'DCS folder: {dcs}']
-    report.append(f'Installed release: {installed["name"]}' if installed else
-                  'Installed release: unknown (missing or unrecognized release manifest)')
-    report.append(f'Compared with: {reference["name"]}')
+    def identity(item):
+        return f'{item["name"]} ({item["source_commit"][:12]})'
+
+    report = ['F-23B installation check',
+              'Installed release: ' + (identity(installed) if installed else
+                                       'unknown (missing or unrecognized release manifest)'),
+              'Bundled release: ' + identity(bundled),
+              'Compared with: ' + identity(reference)]
+    if installed and installed is not bundled:
+        report.append('The installed build differs from Setup. File counts refer to the installed build.')
     differences = {'Missing': [], 'Modified': [], 'Unreadable or linked': []}
     for name, checksum in sorted(expected.items()):
         path = profile / name
@@ -234,12 +297,23 @@ def verify_installation(dcs, profile, archive):
         if len(files) < len(expected):
             report.extend('  ' + name for name in files)
 
+    report.append(f'Added files in managed locations: {len(extras)}')
+    if extras:
+        report.append('Back up added files outside the installation before repair or removal.')
+    if any(n in item['files'] for n in extras for item in catalog):
+        report.append('An older release included an added path. Check for a ZIP overlay.')
+    if incomplete:
+        report.append('Incomplete scan (unreadable or linked): ' + ', '.join(incomplete))
+
     try:
         updater = json.loads((dcs / 'autoupdate.cfg').read_text(encoding='utf-8-sig'))
         dcs_version = updater.get('version') if isinstance(updater, dict) else None
     except (OSError, ValueError):
         dcs_version = None
+    if not isinstance(dcs_version, str) or not re.fullmatch(r'[0-9]+(?:\.[0-9]+)+', dcs_version):
+        dcs_version = None
     report.append(f'DCS version: {dcs_version or "Unreported"}')
+    mismatches = None
     try:
         if reference is bundled:
             config = json.loads(bundled_requirements)
@@ -252,18 +326,31 @@ def verify_installation(dcs, profile, archive):
             config = json.loads(data)
         report.append(f'Helper expects DCS: {config["version"]}')
         mismatches = check_dcs(dcs, config)
-    except (OSError, ValueError) as exc:
-        report.append(f'Helper compatibility: unavailable ({exc})')
+    except (OSError, ValueError):
+        report.append('Helper compatibility: unavailable. Check the Hornet installation and DCS requirements file.')
     else:
         report.append('Helper compatibility: binaries differ' if mismatches else
                       'Helper compatibility: binaries match')
         report.extend('  ' + name for name in mismatches)
         if mismatches:
             report.append('The helper is off for this DCS build. Reinstalling the same version will not restore the connection.')
-    return '\n'.join(report)
+    return dict(ok=bool(installed and matched == len(expected) and not extras and not incomplete and mismatches == []),
+                message='\n'.join(report), installed_commit=installed['source_commit'] if installed else None,
+                bundled_commit=bundled['source_commit'], matched=matched, total=len(expected),
+                differences=differences, added_count=len(extras), incomplete_roots=incomplete,
+                binary_mismatches=mismatches), sorted(extras)
 
 
-def perform(action, dcs, profile, archive, request_elevation=False, receipt_dir=None):
+def local_report(dcs, profile, result, extras):
+    return '\n'.join([f'Profile: {profile}', f'DCS folder: {dcs}', result['message'],
+                       *(['Added files (omitted from Copy Results):', *extras] if extras else [])])
+
+
+def verify_installation(dcs, profile, archive):
+    return local_report(dcs, profile, *verification_result(dcs, profile, archive))
+
+
+def perform(action, dcs, profile, archive, request_elevation=False, receipt_dir=None, preview=False):
     native_patch.ensure_closed()
     dcs, profile = selected_folders(dcs, profile)
     regular_tree(profile / 'Mods/aircraft', recursive=False)
@@ -288,7 +375,8 @@ def perform(action, dcs, profile, archive, request_elevation=False, receipt_dir=
         receipt['files'] = {('Mods/aircraft/' + n if n.split('/')[0] in MODULES else n): h
                             for n, h in receipt['files'].items()}
         payload_roots(receipt['files'])
-    work = Path(tempfile.mkdtemp(prefix='.f23b-setup-', dir=profile))
+    work_parent = Path(tempfile.gettempdir()).resolve() if preview else profile
+    work = Path(tempfile.mkdtemp(prefix='.f23b-setup-', dir=work_parent))
     moved, installed = [], []
     cleanup, game_done = True, False
     receipt_before = receipt_path.read_bytes() if receipt_path.is_file() else None
@@ -315,18 +403,40 @@ def perform(action, dcs, profile, archive, request_elevation=False, receipt_dir=
         old_roots = payload_roots(old_files)
         roots = old_roots | new_roots if action == 'install' else old_roots
         current = installed_files(profile, roots)
-        for name, digest in current.items():
-            if name not in old_files:
-                raise ValueError(UNMANAGED if receipt is None else
-                                 'Preserve this added file outside the installation before continuing: ' + str(profile / name))
-            if digest != old_files[name]:
-                raise ValueError('Move this changed file to a backup location before continuing: ' + str(profile / name))
+        added = current.keys() - old_files.keys()
+        altered = [name for name, digest in current.items()
+                   if name in old_files and digest != old_files[name]]
+        if added and receipt is None:
+            raise ValueError(UNMANAGED)
+        if added or altered:
+            raise ValueError('\n\n'.join(
+                ([added_file_notice(added, catalog)] if added else [])
+                + ([changed_file_notice(profile, altered)] if altered else [])))
         mismatches = []
         if action == 'install':
             mismatches = check_dcs(dcs, json.loads((package / DOCS / 'dcs-requirements.json').read_text()))
         changes = native_patch.legacy_changes(dcs, allow_newer=True) + cockpit_changes(dcs)
+        if preview:
+            incoming = files if action == 'install' else {}
+            operation = 'Install / Repair' if incoming else 'Remove'
+            build = release['corresponding_source_commit'] if incoming else receipt['source_commit']
+            return (f'{operation} F-23B ({build[:12]})?\n\nProfile: {profile}\nDCS: {dcs}\n\n'
+                    f'Files to add: {len(incoming.keys() - current.keys())}\n'
+                    f'Files to replace: {len(incoming.keys() & current.keys())}\n'
+                    f'Files to remove: {len(current.keys() - incoming.keys())}\n'
+                    f'Legacy DCS files to restore: {len(changes)}\n'
+                    'Controls, missions and unrelated liveries stay in place.'
+                    + ('\nHelper unavailable for this DCS build.' if mismatches else ''))
         if request_elevation and changes and not is_admin():
             raise ElevationRequired('Earlier F-23B game-file changes require administrator permission to remove.')
+        if changes:
+            recovery = {}
+            for index, (target, before, after) in enumerate(changes):
+                filename = f'previous-game-{index}.bin'
+                (work / filename).write_bytes(before)
+                recovery[filename] = dict(path=str(target), before=native_patch.sha(before),
+                                          after=native_patch.sha(after))
+            (work / 'game-files.json').write_text(json.dumps(recovery, indent=2), encoding='utf-8')
         # All paths, inventory, native restorations, and adoption checks precede mutation.
         if receipt_before is not None:
             (work / 'previous-receipt.json').write_bytes(receipt_before)
@@ -362,11 +472,7 @@ def perform(action, dcs, profile, archive, request_elevation=False, receipt_dir=
             cleanup = False
             failures = []
             if game_done:
-                try:
-                    native_patch.transact([(target, after, before) for target, before, after in reversed(changes)])
-                except Exception as exc:
-                    paths = ', '.join(str(target) for target, _, _ in changes)
-                    failures.append(f'Restore game files ({paths}): {exc}')
+                failures.extend(native_patch.rollback(changes))
             blocked = set()
             for index, target in enumerate(reversed(installed)):
                 destination = work / ('failed-' + str(index))
@@ -392,7 +498,7 @@ def perform(action, dcs, profile, archive, request_elevation=False, receipt_dir=
                     receipt_path.unlink()
             except Exception as exc:
                 failures.append(f'Restore installation record at {receipt_path}: {exc}')
-            if failures:
+            if failures or isinstance(cause, native_patch.RollbackIncomplete):
                 raise RuntimeError(
                     f'Setup failed: {cause}\nRollback incomplete. Recovery files kept in {work}\n'
                     + '\n'.join(failures)) from cause
@@ -400,7 +506,7 @@ def perform(action, dcs, profile, archive, request_elevation=False, receipt_dir=
             raise
     finally:
         if cleanup:
-            if not work.resolve().is_relative_to(profile):
+            if not work.resolve().is_relative_to(work_parent):
                 raise ValueError('Refusing cleanup outside the selected profile')
             shutil.rmtree(work, ignore_errors=True)
     game = (' Earlier F-23B changes to DCS game files were removed.' if changes
@@ -477,7 +583,13 @@ def defaults():
     return dcs, str(profile)
 
 
-def show_copyable_text(root, title, report, copy_label='Copy Results'):
+def discover_profiles(saved):
+    return sorted(str(path) for path in saved.glob('DCS*')
+                  if (path.name.upper() == 'DCS' or path.name.upper().startswith('DCS.'))
+                  and any((path / marker).is_dir() for marker in ('Config', 'Logs')))
+
+
+def show_copyable_text(root, title, report, copy_label='Copy Results', copy_text=None):
     import tkinter as tk
     from tkinter import ttk
 
@@ -496,7 +608,7 @@ def show_copyable_text(root, title, report, copy_label='Copy Results'):
 
     def copy():
         root.clipboard_clear()
-        root.clipboard_append(report)
+        root.clipboard_append(report if copy_text is None else copy_text)
         copy_button.configure(text='Copied')
 
     actions = ttk.Frame(dialog, padding=8)
@@ -504,6 +616,16 @@ def show_copyable_text(root, title, report, copy_label='Copy Results'):
     copy_button = ttk.Button(actions, text=copy_label, command=copy)
     copy_button.pack(side='left', padx=(0, 8))
     ttk.Button(actions, text='Close', command=dialog.destroy).pack(side='left')
+
+
+def welcome_text(archive):
+    with zipfile.ZipFile(archive) as package:
+        version = json.loads(package.read(DOCS + '/dcs-requirements.json'))['version']
+    return ('Requires an installed, activated F/A-18C Hornet. Close DCS before installing, '
+            f'repairing or removing. The helper expects DCS {version}. Use Verify Install '
+            'to check compatibility.\n\n'
+            f'Installs the same files as F-23B-{RELEASE_VERSION}.zip. Administrator permission '
+            'is requested only to remove game-file changes from earlier releases.')
 
 
 def gui(archive):
@@ -518,11 +640,12 @@ def gui(archive):
     frame = ttk.Frame(root, padding=24)
     frame.grid()
     ttk.Label(frame, text='F-23B Black Widow II', font=('Segoe UI', 18, 'bold')).grid(row=0, column=0, columnspan=2, sticky='w')
-    ttk.Label(frame, text=f'{RELEASE_VERSION} candidate | Aircraft, weapons and ten liveries', padding=(0, 6, 0, 14)).grid(row=1, column=0, columnspan=2, sticky='w')
+    ttk.Label(frame, text=f'{RELEASE_VERSION} | Aircraft, weapons and ten liveries', padding=(0, 6, 0, 14)).grid(row=1, column=0, columnspan=2, sticky='w')
     entries = []
     for row, (label, value) in enumerate(zip(('DCS game folder', 'Saved Games DCS profile'), defaults())):
         ttk.Label(frame, text=label).grid(row=2 + row * 2, column=0, sticky='w')
-        entry = ttk.Entry(frame, width=65)
+        entry = (ttk.Combobox(frame, width=63, values=discover_profiles(Path(value).parent))
+                 if row else ttk.Entry(frame, width=65))
         entry.insert(0, value)
         entry.grid(row=3 + row * 2, column=0, pady=(4, 12))
         def browse(field=entry):
@@ -530,9 +653,9 @@ def gui(archive):
             if folder:
                 field.delete(0, tk.END)
                 field.insert(0, folder)
-        ttk.Button(frame, text='Browse…', command=browse).grid(row=3 + row * 2, column=1, padx=(10, 0), pady=(4, 12))
+        ttk.Button(frame, text='Browse...', command=browse).grid(row=3 + row * 2, column=1, padx=(10, 0), pady=(4, 12))
         entries.append(entry)
-    ttk.Label(frame, wraplength=550, text='Requires an installed, activated F/A-18C Hornet. Close DCS before installing, repairing or removing. This candidate requires DCS 2.9.32.30490 for the helper. The connection stays off on 2.9.33.31054.1.\n\n' + f'Installs the same files as F-23B-{RELEASE_VERSION}.zip. Administrator permission is requested only to remove game-file changes from earlier releases.').grid(row=6, column=0, columnspan=2, sticky='w', pady=(0, 18))
+    ttk.Label(frame, wraplength=550, text=welcome_text(archive)).grid(row=6, column=0, columnspan=2, sticky='w', pady=(0, 18))
     status = tk.StringVar(value='Ready. No separate Python installation is needed.')
     ttk.Label(frame, textvariable=status, wraplength=550).grid(row=8, column=0, columnspan=2, sticky='w', pady=(16, 0))
     results = queue.Queue()
@@ -550,45 +673,57 @@ def gui(archive):
     def finish():
         nonlocal busy
         try:
-            action, ok, text = results.get_nowait()
+            action, ok, text, paths, copy_text = results.get_nowait()
         except queue.Empty:
             root.after(100, finish)
             return
         busy = False
         for button in buttons:
             button.config(state='normal')
-        if action == 'verify':
-            status.set('Installation check complete.' if ok else 'Installation check could not finish.')
-            show_copyable_text(root, 'F-23B Install Verification', text)
+        if action.startswith('preview-') and ok:
+            status.set('No changes made.')
+            if messagebox.askyesno('Review F-23B changes', text, parent=root):
+                start(action.removeprefix('preview-'), paths)
+        elif action == 'verify' and ok:
+            status.set('Installation check complete. Copy Results omits local paths and added filenames.')
+            show_copyable_text(root, 'F-23B Install Verification', text, copy_text=copy_text)
         else:
             status.set(text if ok else 'Setup did not complete. See the message for details.')
             (messagebox.showinfo if ok else messagebox.showerror)('F-23B Setup', text, parent=root)
-    def start(action):
+    def start(action, approved=None):
         nonlocal busy
-        paths = [e.get().strip() for e in entries]
-        if not all(paths):
+        paths = approved or [e.get().strip() for e in entries]
+        if action != 'update' and not all(paths):
             messagebox.showerror('F-23B Setup', 'Select both folders first.', parent=root)
             return
-        if action == 'remove' and not messagebox.askyesno('Remove F-23B', 'Remove the F-23B aircraft, supplied liveries and documentation?', parent=root):
-            return
+        if not approved and action in ('install', 'remove'):
+            action = 'preview-' + action
         busy = True
         for button in buttons:
             button.config(state='disabled')
-        status.set({'install': 'Installing the F-23B…', 'remove': 'Removing the F-23B…',
-                    'verify': 'Verifying the selected installation…'}[action])
+        status.set({'update': 'Checking for updates...',
+                    'preview-install': 'Checking installation...', 'preview-remove': 'Checking removal...',
+                    'install': 'Installing the F-23B...', 'remove': 'Removing the F-23B...',
+                    'verify': 'Verifying the selected installation...'}[action])
         def worker():
             dcs, profile = map(Path, paths)
             try:
-                if action == 'verify':
-                    message = verify_installation(dcs, profile, archive)
+                if action == 'update':
+                    from release_update import check_for_update
+                    message = check_for_update(RELEASE_VERSION)
+                elif action == 'verify':
+                    result, extras = verification_result(dcs, profile, archive)
+                    message = local_report(dcs, profile, result, extras)
+                elif action.startswith('preview-'):
+                    message = perform(action.removeprefix('preview-'), dcs, profile, archive, preview=True)
                 else:
                     try:
                         message = perform(action, dcs, profile, archive, request_elevation=True)
                     except ElevationRequired:
                         message = elevated_action(action, dcs, profile)
-                results.put((action, True, message))
+                results.put((action, True, message, paths, result['message'] if action == 'verify' else None))
             except Exception as exc:
-                results.put((action, False, str(exc)))
+                results.put((action, False, str(exc), paths, None))
         threading.Thread(target=worker, daemon=True).start()
         root.after(100, finish)
     actions = ttk.Frame(frame)
@@ -597,10 +732,12 @@ def gui(archive):
     verify = ttk.Button(actions, text='Verify Install', command=lambda: start('verify'))
     campaigns = ttk.Button(actions, text='Campaign Setup', command=campaign_setup)
     remove = ttk.Button(actions, text='Remove', command=lambda: start('remove'))
-    buttons = (install, verify, remove)
+    update = ttk.Button(actions, text='Check for updates', command=lambda: start('update'))
+    buttons = (install, verify, campaigns, update, remove)
     install.pack(side='left')
     verify.pack(side='left', padx=10)
     campaigns.pack(side='left')
+    update.pack(side='left', padx=10)
     remove.pack(side='right')
     root.protocol('WM_DELETE_WINDOW', lambda: None if busy else root.destroy())
     root.mainloop()
@@ -608,7 +745,7 @@ def gui(archive):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--action', choices=('install', 'remove'))
+    parser.add_argument('--action', choices=('install', 'remove', 'verify'))
     parser.add_argument('--dcs-root', type=Path)
     parser.add_argument('--profile', type=Path)
     parser.add_argument('--result', type=Path)
@@ -620,6 +757,20 @@ def main():
         return
     if not args.dcs_root or not args.profile or not args.result:
         parser.error('Automated setup requires --dcs-root, --profile and --result')
+    if args.action == 'verify':
+        output = args.result.resolve()
+        if any(output.is_relative_to(p.resolve()) for p in (args.profile, args.dcs_root)):
+            parser.error('Choose a new result file outside the game and profile folders')
+        try:
+            result, _ = verification_result(args.dcs_root, args.profile, archive)
+        except (OSError, ValueError, KeyError, zipfile.BadZipFile):
+            result = dict(ok=False, message='Verification failed. Check the selected folders and Setup package.')
+        try:
+            with args.result.open('x', encoding='utf-8') as stream:
+                json.dump(result, stream, indent=2)
+        except OSError:
+            parser.error('Choose a writable, new result file')
+        sys.exit(0 if result['ok'] else 1)
     try:
         message = perform(args.action, args.dcs_root, args.profile, archive, receipt_dir=args.receipt_directory)
         result = dict(ok=True, message=message)

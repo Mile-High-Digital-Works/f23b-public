@@ -1,6 +1,6 @@
-# F-23B v1.6.1 mod-friendly PvE host setup
+# F-23B v1.6.2 mod-friendly PvE host setup
 
-Core-only registration was verified offline. Server startup, client joins and remote animations await a live check.
+Multiplayer is untested. Please [report](https://github.com/Mile-High-Digital-Works/f23b-public/discussions) how it works on your server.
 
 1. Open the F-23B aircraft ZIP.
 2. Copy its `Mods/aircraft/F-23B` folder to that path in the server's Saved Games profile.

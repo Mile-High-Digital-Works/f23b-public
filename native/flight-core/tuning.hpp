@@ -132,7 +132,7 @@ inline double clamp_value(const Entry& e,double low,double high,std::vector<std:
 }
 inline bool apply(const std::string& text,Parameters& parameters,std::vector<std::string>& log,DryThrustSettings* dry=nullptr) {
     std::vector<Entry> entries;
-    if(!Json(text).object(entries)){log.push_back("invalid JSON; v1.5 defaults retained");return false;}
+    if(!Json(text).object(entries)){log.push_back("invalid JSON; fitted defaults retained");return false;}
     Parameters next=parameters;
     DryThrustSettings dry_next=dry?*dry:DryThrustSettings{};
     // Select the preset first so explicit scalar overrides have the same
@@ -195,7 +195,7 @@ inline bool apply(const std::string& text,Parameters& parameters,std::vector<std
 }
 inline bool load(const std::filesystem::path& path,Parameters& parameters,std::vector<std::string>& log,DryThrustSettings* dry=nullptr) {
     std::error_code error;
-    if(!std::filesystem::exists(path,error)){log.push_back("file absent; v1.5 defaults");return false;}
+    if(!std::filesystem::exists(path,error)){log.push_back("file absent; fitted defaults");return false;}
     if(std::filesystem::file_size(path,error)>65536||error){log.push_back("unreadable or oversized file; defaults retained");return false;}
     std::ifstream file(path,std::ios::binary);
     if(!file){log.push_back("cannot read file; defaults retained");return false;}

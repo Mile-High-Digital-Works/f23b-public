@@ -81,19 +81,19 @@ int main() {
     inhibited = true; CHECK(!f23radar::nativeGatesOpen(responder, access)); inhibited = false;
 
     // A missile target that is still a trackfile keeps support; others do not.
-    CHECK(f23radar::msiTrackfile(mc.data(), radar.data(), 16777728u, access));
-    CHECK(f23radar::msiTrackfile(mc.data(), radar.data(), 16777472u, access));
-    CHECK(!f23radar::msiTrackfile(mc.data(), radar.data(), 16777999u, access));   // dropped track
-    CHECK(!f23radar::msiTrackfile(mc.data(), radar.data(), 0u, access));
+    CHECK(f23radar::msiRecord(mc.data(), radar.data(), 16777728u, access) != nullptr);
+    CHECK(f23radar::msiRecord(mc.data(), radar.data(), 16777472u, access) != nullptr);
+    CHECK(f23radar::msiRecord(mc.data(), radar.data(), 16777999u, access) == nullptr);   // dropped track
+    CHECK(f23radar::msiRecord(mc.data(), radar.data(), 0u, access) == nullptr);
     std::vector<char> otherRadar(0x5e68);
-    CHECK(!f23radar::msiTrackfile(mc.data(), otherRadar.data(), 16777728u, access)); // other cockpit
+    CHECK(f23radar::msiRecord(mc.data(), otherRadar.data(), 16777728u, access) == nullptr); // other cockpit
     put<unsigned char>(link.data(), 0x38, 0);
-    CHECK(!f23radar::msiTrackfile(mc.data(), radar.data(), 16777728u, access));      // link inactive
+    CHECK(f23radar::msiRecord(mc.data(), radar.data(), 16777728u, access) == nullptr);      // link inactive
     put<unsigned char>(link.data(), 0x38, 1);
     put<uintptr_t>(mc.data(), 0x4030, reinterpret_cast<uintptr_t>(tracks.data()+5)); // misaligned extent
-    CHECK(!f23radar::msiTrackfile(mc.data(), radar.data(), 16777728u, access));
+    CHECK(f23radar::msiRecord(mc.data(), radar.data(), 16777728u, access) == nullptr);
     put<uintptr_t>(mc.data(), 0x4030, reinterpret_cast<uintptr_t>(tracks.data()+tracks.size()));
-    CHECK(!f23radar::msiTrackfile(nullptr, radar.data(), 16777728u, access));
+    CHECK(f23radar::msiRecord(nullptr, radar.data(), 16777728u, access) == nullptr);
 
     // Slot swap: read-only page, stock pointer required, idempotent install, exact restore.
     auto page = static_cast<uintptr_t*>(VirtualAlloc(nullptr, 4096, MEM_COMMIT|MEM_RESERVE, PAGE_READWRITE));
@@ -209,6 +209,20 @@ int main() {
     reused.apply(update, 14.0); reused.refresh(3u, 2u, 14.1); CHECK(!reused.supported);  // other target
     reused.apply(update, 14.1); reused.refresh(3u, 4u, 14.2); CHECK(!reused.supported);  // other launcher
     reused.apply(update, 14.2); reused.refresh(3u, 4u, 13.0); CHECK(!reused.supported);  // clock went back
+
+    // The record lookup returns the target's own trackfile, and nothing without a linked radar.
+    std::vector<char> linkRadar(0x100), linkMc(0x4040), linkBlock(0x40), records(2*f23radar::msiTrackStride);
+    const auto store = [](std::vector<char>& block, size_t offset, auto value) { std::memcpy(block.data()+offset, &value, sizeof(value)); };
+    const auto readable = [](const void* p, size_t n, bool) { return p && n; };
+    store(linkMc, 0x3d30, reinterpret_cast<uintptr_t>(linkBlock.data()));
+    store(linkBlock, 0x38, static_cast<unsigned char>(1));
+    store(linkBlock, 0x30, reinterpret_cast<uintptr_t>(linkRadar.data()));
+    store(linkMc, 0x4028, reinterpret_cast<uintptr_t>(records.data()));
+    store(linkMc, 0x4030, reinterpret_cast<uintptr_t>(records.data()+records.size()));
+    store(records, f23radar::msiTrackStride+8, 16798720u);
+    CHECK(f23radar::msiRecord(linkMc.data(), linkRadar.data(), 16798720u, readable) == records.data()+f23radar::msiTrackStride);
+    CHECK(f23radar::msiRecord(linkMc.data(), linkRadar.data(), 1u, readable) == nullptr);
+    CHECK(f23radar::msiRecord(linkMc.data(), nullptr, 16798720u, readable) == nullptr);
 
     if (failures) return EXIT_FAILURE;
     std::printf("PASS: support gates, MSI trackfile lookup, scope rejection, transactional slot swap and MALICE hold\n");

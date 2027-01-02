@@ -4,25 +4,21 @@
 #include <array>
 
 namespace f23radar {
-constexpr uintptr_t chaffCallbackSlot = 0x3e7138, chaffCallbackThunk = 0x3148f0;
-constexpr uintptr_t terminalGuidance = 0x2ed610, inertialGuidance = 0x2ed2a0, seekerControl = 0x2ef220;
-constexpr uintptr_t radarSensorVtable = 0x3e6f80, strapdownVtable = 0x3e4408;
+// The chaff callback, guidance and sensor addresses are in NativeBuild.h.
 // Recovery window: two 2-second reports plus margin. No native descriptor changes.
 constexpr double recoveryFreshSeconds = 4.5;
 
 // One live simulation-system record. A runtime contract failure is local to this missile.
 // Startup status is deliberately not writable through this interface.
 struct RecoveryRecord {
-    double age = -1, lossStart = -1;
-    bool running = false, failed = false;
-    void observe(double missileAge, bool signal) {
+    double age = -1;
+    bool failed = false;
+    void observe(double missileAge) {
         if (missileAge < age) *this = {};
         age = missileAge;
-        if (signal) lossStart = -1;
-        else if (lossStart < 0) lossStart = age;
     }
     bool enabled(int startupStatus) const { return startupStatus == 1 && !failed; }
-    // True once per missile: the caller emits one error and increments the skip counter.
+    // True once per missile: the caller emits one error.
     bool fail() {
         if (failed) return false;
         failed = true;

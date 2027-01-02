@@ -38,7 +38,8 @@ class SetupTests(unittest.TestCase):
         files['Liveries/F-23B/F-23B Test/skin.dds'] = b'fixture texture'
         files[setup.DOCS + '/dcs-requirements.json'] = (self.package / 'dcs-requirements.json').read_bytes()
         files[setup.DOCS + '/LICENSE'] = b'fixture license'
-        files[setup.KNEEBOARD_PAGE] = b'fixture quick reference'
+        for card in setup.MANAGED_PAGES:
+            files[card] = b'fixture quick reference'
         files[setup.DOCS + '/known-installations.json'] = json.dumps({'releases': [
             {'source_commit': setup.OCTOBER_3_RELEASE, 'files': self.old_files}]}).encode()
         release = dict(name='F-23B-' + setup.RELEASE_VERSION,
@@ -62,10 +63,43 @@ class SetupTests(unittest.TestCase):
     def run_action(self, action):
         return installer.run(action, self.dcs, self.package)
 
+    def test_welcome_and_verify_use_bundled_requirements(self):
+        self.assertIn('expects DCS fixture', setup.welcome_text(self.archive))
+        self.assertIn('Helper expects DCS: fixture',
+                      setup.verify_installation(self.dcs, self.profile, self.archive))
+
+    def test_nested_failure_keeps_originals_and_reverses_other_writes(self):
+        paths = [self.dcs / f'target-{i}' for i in range(3)]
+        changes = [(path, path.name.encode(), b'changed') for path in paths]
+        for path, before, _ in changes:
+            path.write_bytes(before)
+        write = installer.atomic_write
+
+        def fail_write(path, data):
+            if path == paths[2]:
+                raise OSError('third write failed')
+            if path == paths[1] and data != b'changed':
+                raise OSError('second reversal failed')
+            write(path, data)
+
+        with patch.object(installer, 'legacy_changes', return_value=changes), \
+                patch.object(installer, 'atomic_write', fail_write):
+            with self.assertRaises(RuntimeError) as error:
+                self.setup_action('install')
+        work, = self.profile.glob('.f23b-setup-*')
+        for detail in (work, paths[1], paths[2], 'third write failed', 'second reversal failed'):
+            self.assertIn(str(detail), str(error.exception))
+        self.assertEqual([p.read_bytes() for p in paths], [b'target-0', b'changed', b'target-2'])
+        self.assertFalse((self.profile / 'Mods/aircraft/F-23B').exists())
+        recovery = json.loads((work / 'game-files.json').read_text())
+        for filename, record in recovery.items():
+            self.assertEqual((work / filename).read_bytes(), Path(record['path']).name.encode())
+        self.assertEqual(len(recovery), 3)
+
     def test_verify_manual_install_is_read_only(self):
         with zipfile.ZipFile(self.archive) as package:
             package.extractall(self.profile)
-        (self.dcs / 'autoupdate.cfg').write_text('{"version": "fixture"}')
+        (self.dcs / 'autoupdate.cfg').write_text('{"version": "2.9.33"}')
         self.cockpit.write_bytes(b'fixture cockpit' + setup.HOOK)
         fixture = self.dcs.parent
         before = {p: p.read_bytes() for p in fixture.rglob('*') if p.is_file()}
@@ -74,10 +108,85 @@ class SetupTests(unittest.TestCase):
         self.assertIn(f'Profile: {self.profile}', report)
         self.assertIn(f'Installed release: F-23B-{setup.RELEASE_VERSION}', report)
         self.assertIn(f'Files match: {len(self.payload_files)}/{len(self.payload_files)}', report)
-        self.assertIn('DCS version: fixture\nHelper expects DCS: fixture', report)
+        self.assertIn('DCS version: 2.9.33\nHelper expects DCS: fixture', report)
         self.assertIn('Helper compatibility: binaries match', report)
         self.assertEqual({p: p.read_bytes() for p in fixture.rglob('*') if p.is_file()}, before)
         self.assertFalse(self.state.exists())
+
+    def test_verify_cli_reports_managed_extras_without_private_data(self):
+        self.setup_action('install')
+        def verify(name, code):
+            output = self.dcs.parent / name
+            args = ['setup', '--action', 'verify', '--dcs-root', str(self.dcs),
+                    '--profile', str(self.profile), '--result', str(output)]
+            with patch.object(setup, '__file__', str(self.archive.parent / 'setup_f23b.py')), \
+                    patch.object(sys, 'argv', args), self.assertRaises(SystemExit) as error:
+                setup.main()
+            self.assertEqual(error.exception.code, code)
+            return json.loads(output.read_text())
+
+        for name in ('Kneeboard/F-23B/private.jpg', 'Liveries/F-23B/Owner/private.dds'):
+            path = self.profile / name
+            path.parent.mkdir(exist_ok=True, parents=True)
+            path.write_bytes(b'preserve')
+        self.assertTrue(verify('good.json', 0)['ok'])
+        for root in ('Mods/aircraft/F-23B', setup.DOCS, 'Liveries/F-23B/F-23B Test'):
+            (self.profile / root / 'personal.txt').write_bytes(b'preserve')
+        (self.dcs / 'autoupdate.cfg').write_text(json.dumps({'version': str(self.profile)}))
+        before = self.profile_hashes()
+        result = verify('extra.json', 1)
+        self.assertFalse(result['ok'])
+        self.assertEqual(result['added_count'], 3)
+        self.assertNotIn('personal.txt', str(result))
+        self.assertNotIn(str(self.profile), str(result['message']))
+        self.assertIn('personal.txt', setup.verify_installation(self.dcs, self.profile, self.archive))
+        self.assertEqual(before, self.profile_hashes())
+
+    def test_verify_same_version_build_and_stale_zip_inventory(self):
+        with zipfile.ZipFile(self.archive) as package:
+            package.extractall(self.profile)
+        stale = setup.DOCS + '/config/licensing/liveries-v1.4.json'
+        path = self.profile / stale
+        path.parent.mkdir(parents=True)
+        path.write_bytes(b'previous inventory')
+        files = dict(self.payload_files)
+        old = dict(name='F-23B-' + setup.RELEASE_VERSION, source_commit='older',
+                   files={n: installer.sha(b) for n, b in files.items()})
+        old['files'][stale] = installer.sha(path.read_bytes())
+        catalog = setup.DOCS + '/known-installations.json'
+        files[catalog] = json.dumps({'releases': [old]}).encode()
+        manifest = json.loads(files[setup.MANIFEST])
+        manifest['files'][catalog] = installer.sha(files[catalog])
+        files[setup.MANIFEST] = json.dumps(manifest).encode()
+        with zipfile.ZipFile(self.archive, 'w') as package:
+            for name, data in files.items():
+                package.writestr(name, data)
+        result, extras = setup.verification_result(self.dcs, self.profile, self.archive)
+        self.assertTrue(result['ok'])
+        self.assertEqual((result['installed_commit'], result['bundled_commit']), ('older', 'fixture'))
+        self.assertEqual(extras, [])
+        with zipfile.ZipFile(self.archive) as package:
+            package.extractall(self.profile)
+        result, extras = setup.verification_result(self.dcs, self.profile, self.archive)
+        self.assertFalse(result['ok'])
+        self.assertEqual(extras, [stale])
+        self.assertIn('ZIP overlay', result['message'])
+        with self.assertRaisesRegex(ValueError, 'ZIP overlay'):
+            self.setup_action('install')
+        self.assertEqual(path.read_bytes(), b'previous inventory')
+
+    def test_preview_and_profile_discovery(self):
+        custom = self.profile.parent / 'DCS.Custom'
+        (custom / 'Logs').mkdir(parents=True)
+        (self.profile.parent / 'DCS.Other').mkdir()
+        self.assertEqual(setup.discover_profiles(self.profile.parent), [str(self.profile), str(custom)])
+        for action, verb in [('install', 'add'), ('remove', 'remove')]:
+            before = self.profile_hashes()
+            preview = setup.perform(action, self.dcs, self.profile, self.archive, preview=True)
+            self.assertIn(f'Files to {verb}: {len(self.payload_files)}', preview)
+            self.assertEqual(before, self.profile_hashes())
+            self.assertEqual(self.state.exists(), action == 'remove')
+            self.setup_action(action)
 
     def test_verify_reports_missing_modified_and_mismatched_binaries(self):
         self.setup_action('install')
@@ -116,10 +225,12 @@ class SetupTests(unittest.TestCase):
 
         for _ in range(2):
             self.setup_action('install')
-            self.assertEqual(page.read_bytes(), self.payload_files[setup.KNEEBOARD_PAGE])
+            for card in setup.MANAGED_PAGES:
+                self.assertEqual((self.profile / card).read_bytes(), self.payload_files[card])
             self.assertEqual(personal.read_bytes(), b'personal checklist')
         self.setup_action('remove')
-        self.assertFalse(page.exists())
+        for card in setup.MANAGED_PAGES:
+            self.assertFalse((self.profile / card).exists())
         self.assertEqual(personal.read_bytes(), b'personal checklist')
 
     def test_complete_install_repair_remove_preserves_user_files(self):
@@ -205,6 +316,30 @@ class SetupTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, 'added file'):
                 self.setup_action(action)
         self.assertEqual(added.read_bytes(), b'keep me')
+
+    def test_every_changed_and_added_file_is_named_at_once(self):
+        self.setup_action('install')
+        changed = [self.profile / 'Mods/aircraft/F-23B/entry.lua',
+                   self.profile / 'Liveries/F-23B/F-23B Test/description.lua']
+        added = [self.profile / 'Mods/aircraft/F-23B/owner.txt', self.profile / 'Mods/aircraft/F-23B/notes.txt']
+        for path in changed + added:
+            path.write_bytes(b'personal changes')
+        record = (self.state / 'receipt.json').read_bytes()
+        for action in ('install', 'remove'):
+            with self.assertRaises(ValueError) as raised:
+                self.setup_action(action)
+            message = str(raised.exception)
+            for path in changed:
+                self.assertIn(str(path), message)
+            for path in added:
+                self.assertIn(path.relative_to(self.profile).as_posix(), message)
+            self.assertIn('these changed files', message)
+            self.assertIn('these added files', message)
+        for path in changed + added:
+            self.assertEqual(path.read_bytes(), b'personal changes')
+        self.assertEqual((self.state / 'receipt.json').read_bytes(), record)
+        many = [f'Mods/aircraft/F-23B/extra-{index:02}.txt' for index in range(setup.LISTED_FILES + 3)]
+        self.assertTrue(setup.added_file_notice(many, []).endswith('... and 3 more'))
 
     def test_upgrade_restores_legacy_missiles_and_replaces_receipt(self):
         self.run_action('install')

@@ -7,7 +7,9 @@
 #include <limits>
 #include <stdexcept>
 using namespace f23b::flight_core;
-void require(bool value,const char* name) { if(!value) throw std::runtime_error(name); }
+void require(bool value,const char* name) {
+    if(!value) { std::cerr << name << std::endl; throw std::runtime_error(name); }
+}
 bool near(double a,double b,double tolerance=1e-7) { return std::abs(a-b)<tolerance; }
 Parameters fixture() {
     Parameters p;
@@ -123,6 +125,37 @@ void check_lift_and_drag(const Parameters& p) {
     for(double m:p.cd0_scale_dense.x)check_knot(m);
 }
 int main() {
+    {
+        auto params=fixture();
+        auto sample=state();
+        sample.normal_g=9;
+        params.n_max=11.13;
+        params.positive_load_limit=8;
+        require(evaluate(params,sample,Input{1}).g_limiter_active,"positive load intervention below command cap");
+        sample.normal_g=-2;
+        require(evaluate(params,sample,Input{-1}).g_limiter_active,"negative load intervention");
+        sample.weight_on_wheels=true;
+        require(!evaluate(params,sample,Input{-1}).g_limiter_active,"ground bypass");
+        sample.weight_on_wheels=false;
+        sample.normal_g=1;
+        require(!evaluate(params,sample,{}).g_limiter_active,"no load intervention");
+        params.alpha_guard_gain=4.;
+        sample.alpha=.39; // The test table limit is .4 rad.
+        sample.velocity_body={70*std::cos(sample.alpha),-70*std::sin(sample.alpha),0};
+        sample.beta=sample.bank=0;
+        sample.pitch=sample.alpha;
+        sample.angular_rate.z=.5;
+        require(evaluate(params,sample,Input{1}).alpha_limiter_active,
+                "anticipatory alpha guard below limit");
+        sample.alpha=.41;
+        sample.weight_on_wheels=true;
+        require(!evaluate(params,sample,Input{1}).alpha_limiter_active,
+                "ground bypass above alpha threshold");
+        sample.weight_on_wheels=false;
+        params.alpha_guard_gain=0.;
+        require(!evaluate(params,sample,Input{1}).alpha_limiter_active,
+                "disabled alpha guard above threshold");
+    }
     auto p=fixture();auto s=state();Input u{.2,.4,.6,0,0,0};
     auto separated=p;separated.high_alpha_drag=1.5;
     require(near(high_alpha_drag_coefficient(separated,.5,0),0),"no separated drag at zero incidence");

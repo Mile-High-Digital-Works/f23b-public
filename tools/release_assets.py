@@ -7,7 +7,6 @@ from pathlib import Path, PurePosixPath
 import struct
 import zipfile
 
-F35_TEXTURE_PREFIX = 'F-23B/Textures/F23A_V11_'
 MISSION_TEXT_OLD = 'Coffin load: 2x AIM-9X, 3x AIM-120C'
 MISSION_TEXT_NEW = 'Bay load: 2x AIM-9X Block II, 3x AIM-424 MALICE'
 MISSION_MODULES_OLD = '["requiredModules"] = { ["F-23B"] = "F-23B" }'

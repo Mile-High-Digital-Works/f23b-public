@@ -23,7 +23,9 @@ int main() {
     require(nose_wheel_yaw(75.0 * degree) <= nose_yaw_limit_rad + 1e-12, "yaw limit exceeded");
     require(nose_wheel_yaw(-80.0 * degree) >= -nose_yaw_limit_rad - 1e-12, "negative yaw limit exceeded");
     require(nose_wheel_yaw(0.0) == 0.0, "centred wheel moved");
-    require(std::isnan(nose_wheel_yaw(std::numeric_limits<double>::quiet_NaN())), "NaN hidden");
+    for (double bad : {std::numeric_limits<double>::quiet_NaN(),
+                       std::numeric_limits<double>::infinity(), -std::numeric_limits<double>::infinity()})
+        require(nose_wheel_yaw(bad, 26.) == 0., "invalid native yaw must return neutral");
     // Taxi turns keep the full angle: full low-gain pedal up to 7 m/s, and parked.
     for (double speed : {0.0, 3.0, 4.3, 7.0})
         require(nose_wheel_yaw(16.0 * degree, speed) == nose_wheel_yaw(16.0 * degree), "taxi angle limited");

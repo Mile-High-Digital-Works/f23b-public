@@ -44,8 +44,7 @@ struct Parameters {
     double recovery_kias{260},recovery_pitch_rad{.7853981633974483},recovery_path_rad{-.08726646259971647};
     // Pilot roll and pedal commands fall linearly from full at roll_alpha_start
     // to high_alpha_roll_floor at the alpha limit. A floor of one disables this.
-    // Off by default: the offline corner sweep shows sideslip below 0.4 degrees
-    // without it, so full roll authority stays until a DCS corner shows a need.
+    // The value here leaves it off. fitted_parameters.hpp sets the floor the aircraft flies with.
     double roll_alpha_start_rad{.3490658503988659},high_alpha_roll_floor{1.};
     double positive_load_limit{},negative_load_limit{-1};
     // Pitch damping increases to reduce oscillation after manoeuvring. With the stick
@@ -104,7 +103,7 @@ struct Input {
     FlapTravel flap{};
     double main_gear_left_minus_right{};
 };
-struct Output { Vec3 force{},moment{},wanted_acceleration{}; double lift{},drag{},load_command{},dynamic_pressure{}; bool valid{}; };
+struct Output { Vec3 force{},moment{},wanted_acceleration{}; double lift{},drag{},load_command{},dynamic_pressure{}; bool valid{},g_limiter_active{},alpha_limiter_active{}; };
 template<std::size_t N> inline bool valid_table(const Table<N>& table) {
     for(std::size_t i=0;i<N;++i) {
         if(!std::isfinite(table.x[i])||!std::isfinite(table.y[i])) return false;
@@ -272,7 +271,13 @@ inline Output evaluate(const Parameters& p,const State& s,const Input& u) {
     if(p.recovery_kias>0&&s.recovery_active&&!s.weight_on_wheels) {
         const double gamma=flight_path_angle(s);
         const double recovery_load=std::clamp(std::cos(gamma)+speed/gravity*.5*(p.recovery_path_rad-gamma),p.n_min,1.);
-        command=std::min(command,recovery_load);
+        // A pushover lowers the path only while lift points up. Fade the limit out
+        // over the last 2.5 degrees before vertical or knife edge. Inverted, the pilot's
+        // own load already turns the path down and must not be reversed.
+        const double lift_up=std::cos(s.pitch)*std::cos(s.bank);
+        const double fade=std::clamp(lift_up/.043619387365336,0.,1.); // cos 87.5 degrees
+        const double weight=fade*fade*(3.-2.*fade);
+        command+=weight*(std::min(command,recovery_load)-command);
     }
     const double limit=sample(p.alpha_limit,mach);
     // A fixed achievable-load cap creates a steady load error and can prevent
@@ -335,6 +340,7 @@ inline Output evaluate(const Parameters& p,const State& s,const Input& u) {
         double guard=p.alpha_guard_gain*(p.alpha_feedback_s_inv*(limit-s.alpha)-alpha_rate);
         if(s.alpha>limit) guard=std::min(guard,-p.alpha_guard_gain*(s.alpha-limit));
         if(guard<pitch_acceleration) {
+            o.alpha_limiter_active=true;
             pitch_acceleration=guard;
             pitch_power*=1+p.alpha_guard_power_gain*sa*sa;
         }
@@ -344,11 +350,13 @@ inline Output evaluate(const Parameters& p,const State& s,const Input& u) {
         // load from the local lift slope over the short control response.
         // Leave the calibrated 350-knot pull below the 8 g boundary intact.
         const double load_slope=std::max(1.,pressure*p.area_m2*sample(p.cla,mach)/(s.mass*gravity));
+        const double before_limit=pitch_acceleration;
         const double predicted_load=s.normal_g+.05*load_slope*alpha_rate;
         if(predicted_load>p.positive_load_limit)
             pitch_acceleration=std::min(pitch_acceleration,20*((p.positive_load_limit-s.normal_g)/(.05*load_slope)-alpha_rate));
         if(predicted_load<p.negative_load_limit)
             pitch_acceleration=std::max(pitch_acceleration,20*((p.negative_load_limit-s.normal_g)/(.05*load_slope)-alpha_rate));
+        o.g_limiter_active=pitch_acceleration!=before_limit;
     }
     o.wanted_acceleration={
        roll_acceleration,

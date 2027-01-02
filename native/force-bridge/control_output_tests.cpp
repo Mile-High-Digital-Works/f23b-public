@@ -9,17 +9,21 @@
 void require(bool ok) { if (!ok) std::abort(); }
 float brake{};
 float right_flap=.75f,left_flap=.75f;
+float right_slat=.125f,left_slat=.625f;
 double native_nose_yaw{};
 double nose_self_attitude{};
 void test_native_draw(float* a, std::size_t n) {
     if (a) for (std::size_t i = 0; i < n; ++i) a[i] = .75f;
     if (a && n > 9) a[9]=right_flap;
     if (a && n > 10) a[10]=left_flap;
-    if (a && n > 14) { a[13]=.125f; a[14]=.625f; }
+    if (a && n > 14) { a[13]=right_slat; a[14]=left_slat; }
     if (a && n > 21) a[21]=brake;
 }
 double test_native_shake() { return .8; }
+double left_moment{}, right_moment{};
 double test_native_parameter(unsigned index) {
+    if (index == ED_FM_SUSPENSION_1_RELATIVE_BRAKE_MOMENT) return left_moment;
+    if (index == ED_FM_SUSPENSION_2_RELATIVE_BRAKE_MOMENT) return right_moment;
     if (index == ED_FM_SUSPENSION_0_WHEEL_YAW) return native_nose_yaw;
     if (index == ED_FM_SUSPENSION_0_WHEEL_SELF_ATTITUDE) return nose_self_attitude;
     return .5;
@@ -37,6 +41,13 @@ int main() {
     draw(args.data(), args.size());
     require(args[13] == .125f && args[14] == .625f);
     require(runtime.leading_edge.right==.125 && runtime.leading_edge.left==.625);
+    // Upward travel stops at 3 of the exterior's 31.1 degrees. Smaller values pass through.
+    right_slat=-1.f; left_slat=-.05f;
+    draw(args.data(), args.size());
+    require(std::abs(args[13]*31.1f+3.f)<1e-5f && args[14]==-.05f);
+    right_slat=.125f; left_slat=.625f;
+    draw(args.data(), args.size());
+    require(args[13] == .125f && args[14] == .625f);
     require(runtime.input.flap_extension.left == .75 && runtime.input.flap_extension.right == .75);
     require(args[9] == .75f && args[10] == .75f);
     if (std::abs(args[11]+.175f)>1e-6f || std::abs(args[12]+.575f)>1e-6f) {
@@ -92,6 +103,20 @@ int main() {
     using Parameter = double(*)(unsigned);
     auto parameter = reinterpret_cast<Parameter>(f23b_select_callback("ed_fm_get_param",
         reinterpret_cast<FARPROC>(&test_native_parameter)));
+    auto check_brakes = [](double left, double right, bool braking) {
+        left_moment = left;
+        right_moment = right;
+        require(native_wheel_braking() == braking);
+    };
+    check_brakes(0, 0, false);
+    check_brakes(.1, .1, false);
+    check_brakes(0, .11, true);
+    check_brakes(.11, 0, true);
+    check_brakes(.5, .9, true);
+    check_brakes(std::numeric_limits<double>::quiet_NaN(), .5, true);
+    check_brakes(.5, std::numeric_limits<double>::infinity(), true);
+    check_brakes(std::numeric_limits<double>::infinity(), 0, false);
+    check_brakes(0, 0, false);
     constexpr double degree = std::numbers::pi / 180.0;
     for (double speed : {0., 3.4, 26.}) {
         runtime.body.velocity_body_m_s.x = speed;
@@ -110,7 +135,10 @@ int main() {
     nose_self_attitude = 0.;
     native_nose_yaw = std::numeric_limits<double>::quiet_NaN();
     draw(args.data(), args.size());
-    require(args[2] == .75f); // Keep the host position when the angle is unavailable.
+    require(args[2] == 0.f && parameter(ED_FM_SUSPENSION_0_WHEEL_YAW)==0.);
+    native_nose_yaw = -.12;
+    draw(args.data(), args.size());
+    require(args[2]<0.f && parameter(ED_FM_SUSPENSION_0_WHEEL_YAW)<0.);
     native_nose_yaw = 0.;
     require(parameter(ED_FM_SUSPENSION_1_WHEEL_YAW) == .5);
     for (std::size_t i = 0; i < args.size(); ++i)

@@ -58,12 +58,6 @@ int main() {
     WsType copy = withLevel4(&malice, stockAim120B);
     check(copy.level4 == stockAim120B && copy.pad == 0xcd && copy.tail == 0xabcd, "padding preserved");
 
-    EdString shortName = edString("AIM_120"), longName = edString("F23B_AIM424_MALICE");
-    check(shortName.size == 7 && shortName.capacity == 15 && std::memcmp(shortName.buffer, "AIM_120", 7) == 0,
-          "short name uses the inline buffer");
-    check(longName.size == 18 && longName.capacity == 18 && std::strcmp(longName.pointer, "F23B_AIM424_MALICE") == 0,
-          "long name uses the pointer");
-
     // Only code inside the Hornet image sees the alias.
     check(insideImage(0x1000, 0x1000, 0x100), "image start is inside");
     check(insideImage(0x10ff, 0x1000, 0x100), "image last byte is inside");
@@ -86,14 +80,6 @@ int main() {
         check(loaderPathEquals(path, std::wcslen(path), expected, std::wcslen(expected)), "allocation-free loader path comparison");
     check(!loaderPathEquals(other, std::wcslen(other), expected, std::wcslen(expected)), "loader rejects another path");
 
-    check(projectHarmBayBit(3, 1) == 4 && projectHarmBayBit(3, 2) == 8
-        && projectHarmBayBit(3, 6) == 128, "project HARM maps to roof trapeze stations 2/3/7");
-    for (int station = 0; station < 9; ++station) {
-        for (int kind = 0; kind < 3; ++kind)
-            check(projectHarmBayBit(kind, station) == 0, "stock and A/A weapons cannot drive HARM carriers");
-        if (station != 1 && station != 2 && station != 6)
-            check(projectHarmBayBit(3, station) == 0, "a station without a roof trapeze cannot drive a HARM carrier");
-    }
     if (!failures) std::printf("PayloadAlias tests PASS\n");
     return failures ? 1 : 0;
 }

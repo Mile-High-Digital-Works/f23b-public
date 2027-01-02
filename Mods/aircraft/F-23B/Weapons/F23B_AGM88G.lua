@@ -3,6 +3,8 @@
 -- The native Hornet retains cockpit weapon data through the payload integration.
 -- This definition supplies projectile dynamics and the direct bay store.
 -- Scalar range limits are configuration values; complete engagement ranges remain unverified.
+-- Drag and sustain settings are tuned for long range.
+local DRAG, SUSTAIN_FUEL, SUSTAIN_TIME = .35, 1.25, 4.8
 local SIZE, MASS, MOTOR, GUIDANCE, LOAD, LIFT = .75, .75, 1.25, 1.4, 1.5, 1.64
 local SHAPE = "F23B_AGM88G"
 local MASS_KG, DIAMETER_M = 361 * MASS, .254 * SIZE
@@ -39,7 +41,7 @@ local lift = {1.14, 1.14, 1.14, 1.14, 1.14, 1.42, 1.46, 1.39, 1.32,
 
 local weapon = {
     category = CAT_MISSILES, name = "F23B_AGM88G", model = SHAPE,
-    user_name = _("AGM-88G AARGM-ER (F-23B project-defined)"), display_name_short = "AGM-88G",
+    user_name = _("AGM-88G AARGM-ER"), display_name_short = "AGM-88G",
     scheme = "anti_rad_missile", class_name = "wAmmunitionAntiRad",
     wsTypeOfWeapon = {4, 4, 8, WSTYPE_PLACEHOLDER},
     M = MASS_KG, mass = MASS_KG, Diam = 254 * SIZE,
@@ -48,7 +50,7 @@ local weapon = {
     D_max = 151000, D_min = 3500, Range_max = 134000,
     Life_Time = 400, Nr_max = 12 * LOAD,
     v_min = 170, v_mid = 400 * MOTOR, Mach_max = 3.2 * MOTOR,
-    t_b = .02, t_acc = 5, t_marsh = 10 * 1.2,
+    t_b = .02, t_acc = 5, t_marsh = 12.5 * SUSTAIN_TIME,
     Fi_start = .35, Fi_rak = 3.14152, Fi_excort = 1, Fi_search = 99.9, OmViz_max = 99.9,
     Cx_pil = 4, Damage = 46.05, Reflection = .08, KillDistance = 7, SeekerGen = 3,
     default_dist_table = 1,
@@ -57,7 +59,7 @@ local weapon = {
         fire = {0, 1}, username = "F23B_AGM88G", index = WSTYPE_PLACEHOLDER}},
     controller = {boost_start = 0, march_start = 3.4},
     boost = motor(235, 70, 3.4, .4, .2),
-    march = motor(206, 57, 12.5 * 1.2, .3, .1),
+    march = motor(206, 57 * SUSTAIN_FUEL, 12.5 * SUSTAIN_TIME, .3, .1),
     fm = {
         mass = MASS_KG, caliber = DIAMETER_M, L = DIAMETER_M, S = .051 * SIZE * SIZE,
         Ix = 3.5 * MASS * SIZE * SIZE, Iy = 320.5 * MASS * SIZE * SIZE,
@@ -66,10 +68,10 @@ local weapon = {
         delta_max = .34906585039887, draw_fins_conv = {1.5707963267949, 1, 1},
         Mxd = 17.19, Mxw = -44.5, model_roll = .78539816339745,
         fins_stall = 1, table_scale = .2, table_degree_values = 1,
-        Cx0 = {.359, .359, .359, .359, .359, .533, .63, .639, .612, .586, .563,
-            .541, .521, .501, .483, .466, .449, .433, .418, .404, .392},
-        CxB = {.016, .016, .016, .016, .016, .022, .056, .0687, .0646, .0607, .0569,
-            .0533, .0499, .0465, .0432, .0401, .0367, .0339, .031, .0282, .0255},
+        Cx0 = curve({.359, .359, .359, .359, .359, .533, .63, .639, .612, .586, .563,
+            .541, .521, .501, .483, .466, .449, .433, .418, .404, .392}, DRAG),
+        CxB = curve({.016, .016, .016, .016, .016, .022, .056, .0687, .0646, .0607, .0569,
+            .0533, .0499, .0465, .0432, .0401, .0367, .0339, .031, .0282, .0255}, DRAG),
         K1 = {.0056, .0056, .0056, .0056, .0056, .0056, .0056, .0056, .0052, .0048,
             .0045, .0041, .0037, .0036, .0034, .0032, .0031, .003, .0029, .0027, .0026},
         K2 = {.0055, .0055, .0055, .0055, .0055, .0055, .0055, .0055, .0051, .0047,

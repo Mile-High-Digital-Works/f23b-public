@@ -7,7 +7,7 @@ Type: Community aircraft
 Crew: 1
 
 Requirements:
-DCS World 2.9.32.30490 on Windows
+DCS World 2.9.34.31370 on Windows
 Installed and activated DCS: F/A-18C Hornet
 
 Cockpit and systems:
@@ -20,6 +20,7 @@ Armament:
 Internal gun
 AIM-424 MALICE and AIM-9X Block II on the two outward-swinging bay doors
 Project AGM-88G HARM on three roof-mounted trapezes
+GBU-38 and GBU-32 JDAMs on the roof trapezes
 The centre roof station also supports MALICE.
 Quick Start missions carry two AIM-9X Block II and three MALICE missiles.
 

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Per-cockpit APG-73 helper for DCS 2.9.33.31054.1.
+// Per-cockpit APG-73 helper for DCS 2.9.34.31370.
 #include <windows.h>
 #include <bcrypt.h>
 #include <cstdint>
@@ -14,7 +14,7 @@
 #include "RankingHook.h"
 #include "SupportHook.h"
 #include "MissileProfile.h"
-#include "SupportDiag.h"
+#include "NativeBuild.h"
 #include "PayloadAlias.h"
 #include "PayloadAccessHook.h"
 #include "SaRangeHook.h"
@@ -32,7 +32,6 @@ static void (*pushString)(lua_State*, const char*);
 static void (*pushNil)(lua_State*);
 static int (*checkStack)(lua_State*, int);
 static double (*modelTime)();          // World.dll wTime::GetModelTime, the clock native MSI aging uses
-static f23radar::SupportDiagTable supportDiag;
 static std::atomic<void*> rankingOwner{nullptr};
 static std::atomic<int> rankingResult{0};
 static f23radar::RankingHook rankingHook;
@@ -48,8 +47,6 @@ static f23radar::TrackingFunction nativeTrackingFunction = nullptr;
 static bool supportInstalled = false;
 static std::atomic<void*> supportRadar{nullptr};
 static std::atomic<void*> supportMc{nullptr};
-static std::atomic<unsigned long long> supportGrants{0};
-static std::atomic<unsigned> supportLast{0};
 static f23radar::ProfilePatch profilePatches[f23radar::profilePatchCapacity];
 static int profileCount = 0;
 static int profileStatus = 0;    // 1 active; 0 not yet found; negative refused
@@ -76,27 +73,21 @@ static LockDistanceFunction stockLockDistance = nullptr;
 static const void* (*movingObjectType)(const void*) = nullptr;   // WorldGeneral MovingObject::Type
 static f23radar::SlotHook seekerDecoyHook;
 static int decoyStatus = 0;      // 1 active; 0 not attempted; negative refused (see install_seeker_decoy)
-static std::atomic<unsigned long long> decoyRejects{0};
 // Same slot: air-to-air missiles, and aircraft other than the radar's hostile designated target.
-static std::atomic<unsigned long long> missileRejects{0}, designationRejects{0};
 static std::atomic<const void*> designatedAircraft{nullptr};   // compared by address only, never read through
 using RelockFunction = float(*)(void*, void*, const float*, const float*);
 static RelockFunction stockRelock = nullptr;      // WeaponsBase getIRTargetRelockProbability
 static f23radar::SlotHook flightDecoyHook;
 static uint32_t objectTypeOffset = 0;             // wsType inside a MovingObject, read from MovingObject::Type
 static int flightDecoyStatus = 0;                 // 1 active; 0 not attempted; negative refused
-static std::atomic<unsigned long long> flightDecoyRejects{0};
 struct LaunchVector { float x, y, z; };
 using LaunchZoneFunction = void(*)(void*, float, float, float, float,
     const LaunchVector&, const LaunchVector&, const LaunchVector&, float&, float&, float&);
 static LaunchZoneFunction stockLaunchZone = nullptr;
 static f23radar::SlotHook launchZoneHook;
-static int launchZoneStatus = 0;
+static int launchZoneStatus = 0;   // 1 active; 0 not attempted; -40 symbols or Hornet image missing; -41 import slot refused
 static void** globalInfoAddress = nullptr;
-static SRWLOCK launchLogLock = SRWLOCK_INIT;
 static void* (*getWideDevice)(void*, unsigned) = nullptr;
-static char launchLine[2048]{};
-static double launchLogTime = -1e9;
 // 1 active; 2 waiting for FA18C.dll; 3 FA18C imports patched, payload vtable not seen yet; 0 not attempted;
 // negative refused (see early_install).
 static std::atomic<int> aliasStatus{0};
@@ -233,7 +224,7 @@ static int primary_target(lua_State* L) {
             auto responder = field<uintptr_t>(context, 0x100);
             auto radar = reinterpret_cast<void*>(responder >= 0xb8 ? responder - 0xb8 : 0);
             if (accessible(radar, f23radar::radarSize)
-                && field<uintptr_t>(radar, 0) == module + 0x7835f8
+                && field<uintptr_t>(radar, 0) == module + f23radar::radarVtable
                 && field<void*>(radar, 0x18) == context) {
                 side = target_side(reinterpret_cast<void*>(responder), id);
                 if (side == 2) valid = target_angles(context, id, az, el);
@@ -249,12 +240,10 @@ static int primary_target(lua_State* L) {
 }
 // Set only while a MALICE datalink block asks its launcher (MaliceRuntime.h).
 static thread_local f23radar::MaliceSupportQuery* maliceSupportQuery = nullptr;
-static std::atomic<unsigned long long> supportHolds{0};
 // Native answer first. The extension applies only to the F-23B radar, only behind the
 // native power/operate/inhibit gates, and only while the target is an MSI trackfile.
 // The MALICE hold (SupportHook.h) answers for a supported MALICE after its trackfile is erased,
 // behind the same gates, including after seeker search starts.
-// Diagnostics record each F-23B decision read-only; they do not change the answer.
 static bool supported_tracking(void* responder, unsigned target, unsigned type) {
     const bool native = nativeTrackingFunction(responder, target, type);
     if (!target) return native;
@@ -264,26 +253,17 @@ static bool supported_tracking(void* responder, unsigned target, unsigned type) 
     if (query) query->asked = true;
     auto mc = supportMc.load();
     const char* record = f23radar::msiRecord(mc, radar, target, accessible);
-    auto note = [&](int decision) {
-        if (modelTime) supportDiag.note(target, decision, f23radar::trackSnapshot(record), modelTime());
-    };
-    if (native) { note(f23radar::NativeSupport); if (query) query->granted = true; return true; }
-    if (!f23radar::nativeGatesOpen(responder, accessible)) { note(f23radar::GatesClosed); return false; }
+    if (native) { if (query) query->granted = true; return true; }
+    if (!f23radar::nativeGatesOpen(responder, accessible)) { return false; }
     if (!record) {
         const bool linked = f23radar::linkedToRadar(mc, radar, accessible);
         if (query && f23radar::maliceHoldAllowed(*query, linked)) {
             query->held = true;
-            supportHolds.fetch_add(1);
-            note(f23radar::HoldSupport);
             return true;
         }
-        note(linked ? f23radar::NoTrackfile : f23radar::NotLinked);
         return false;
     }
-    supportGrants.fetch_add(1);
-    supportLast.store(target);
     if (query) query->granted = true;
-    note(f23radar::ExtensionSupport);
     return true;
 }
 // Project weapons are independent types registered by the F-23B Core module. Classify each
@@ -332,21 +312,14 @@ static int caller_kind(uintptr_t address) {
     if (f23radar::insideImage(address, cockpitBase.load(), cockpitSize.load())) return CallerCockpit;
     return CallerOther;
 }
-// Read-only alias diagnostics: calls and aliased answers per caller kind, and the last queried type.
-static std::atomic<unsigned> aliasCalls[3], aliasHits[3];
-static std::atomic<unsigned> aliasLastType{0};
 static const void* alias_type(void* self, int station, const void* type, f23radar::WsType* buffer, int kind) {
-    aliasCalls[kind].fetch_add(1);
     if (!type || !currentPayload || self != currentPayload()
         || !accessible(type, sizeof(f23radar::WsType))) return type;
     f23radar::WsType value; std::memcpy(&value, type, sizeof(value));
-    aliasLastType.store((unsigned(value.level1) << 28) | (unsigned(value.level2) << 24)
-        | (unsigned(value.level3) << 16) | value.level4);
     classify(value);
     if (kind != CallerHornet || station < 0 || station >= 64) return type;
     const auto stock = f23radar::stockFor(value, aliasPairs, 3);
     if (!stock) return type;
-    aliasHits[kind].fetch_add(1);
     buffer[station] = f23radar::withLevel4(type, stock);
     return &buffer[station];
 }
@@ -361,9 +334,8 @@ __attribute__((noinline)) static const void* alias_container_type(void* self, in
 }
 // Which project missiles the current payload carries. It mirrors the Hornet's own station loop
 // stations 0 .. count-2, skipping an empty station.
-static void scan_payload(bool (&found)[3], unsigned* harmBayMask = nullptr) {
+static void scan_payload(bool (&found)[3]) {
     found[0] = found[1] = found[2] = false;
-    if (harmBayMask) *harmBayMask = 0;
     auto payload = currentPayload ? currentPayload() : nullptr;
     if (!payload || !stockStationType || !stockContainerType) return;
     auto stationCount = method<int(*)(void*)>(payload, f23radar::payloadStationCountSlot);
@@ -379,10 +351,7 @@ static void scan_payload(bool (&found)[3], unsigned* harmBayMask = nullptr) {
             classify(value);
             for (int i = 0; i < 3; ++i)
                 if (aliasPairs[i].project && f23radar::sameMissileFamily(value, aliasPairs[i]) && value.level4 == aliasPairs[i].project)
-                {
                     found[i] = true;
-                    if (harmBayMask) *harmBayMask |= f23radar::projectHarmBayBit(i + 1, station);
-                }
         }
     }
 }
@@ -441,16 +410,6 @@ static void* rocket_constant(uint16_t level4) {
     const f23radar::WsType type{4,4,7,0,level4,0};
     return get ? get(info, &type) : nullptr;
 }
-static void format_constant(char* output, size_t size, void* value) {
-    if (!accessible(value, 0x278)) { std::snprintf(output, size, "unreadable"); return; }
-    size_t used = 0;
-    for (size_t offset = 0x10c; offset <= 0x274; offset = offset == 0x10c ? 0x248 : offset + 4) {
-        const int wrote = std::snprintf(output + used, size - used, "%s%zx=%.9g",
-            used ? "," : "", offset, double(field<float>(value, offset)));
-        if (wrote < 0 || static_cast<size_t>(wrote) >= size - used) break;
-        used += static_cast<size_t>(wrote);
-    }
-}
 static void alias_launch_zone(void* input, float altitude, float a3, float a4, float deltaAltitude,
     const LaunchVector& own, const LaunchVector& target, const LaunchVector& relative,
     float& maximum, float& noEscape, float& aero) {
@@ -468,27 +427,12 @@ static void alias_launch_zone(void* input, float altitude, float a3, float a4, f
     void* chosen = f23radar::launchZoneConstant(input, stock, project, selected,
         aliasPairs[0].project, owner && selectedKnown && accessible(project, 0x278));
     stockLaunchZone(chosen, altitude, a3, a4, deltaAltitude, own, target, relative, maximum, noEscape, aero);
-    if (!owner || !modelTime) return;
-    const double now = modelTime();
-    ExclusiveLock guard(&launchLogLock);
-    if (now >= launchLogTime && now - launchLogTime < 2.0) return;
-    launchLogTime = now;
-    char stockFields[480]{}, projectFields[480]{};
-    format_constant(stockFields, sizeof(stockFields), stock);
-    format_constant(projectFields, sizeof(projectFields), project);
-    std::snprintf(launchLine, sizeof(launchLine),
-        "time=%.3f status=%d station=%d selected=%u substituted=%d input=%p stock=%p malice=%p "
-        "stock_fields=[%s] malice_fields=[%s] altitude=%.3f delta_alt=%.3f "
-        "own=[%.3f,%.3f,%.3f] target=[%.3f,%.3f,%.3f] relative=[%.3f,%.3f,%.3f] outputs=[%.3f,%.3f,%.3f]",
-        now, launchZoneStatus, station, unsigned(selected.level4), chosen != input,
-        input, stock, project, stockFields, projectFields, double(altitude), double(deltaAltitude),
-        double(own.x), double(own.y), double(own.z), double(target.x), double(target.y), double(target.z),
-        double(relative.x), double(relative.y), double(relative.z), double(maximum), double(noEscape), double(aero));
+
 }
 // SA scale limit: 0 not attempted, 1 extended to 640 NM, -50 unknown FA18C bytes, -51 write refused.
 static int saRangeStatus = 0;
 // Returns 1 when the requested limit is in place, -50 for unknown bytes, -51 if the write failed.
-static int sa_range_apply(bool extended) {
+static int sa_range_attempt(bool extended) {
     auto base = reinterpret_cast<unsigned char*>(GetModuleHandleW(L"FA18C.dll"));
     if (!base || !accessible(base + f23radar::saRangeStockConstant, 8)
         || !accessible(base + f23radar::saRangeExtendedConstant, 8)) return -50;
@@ -509,6 +453,7 @@ static int sa_range_apply(bool extended) {
         if (item.th32OwnerProcessID != process || item.th32ThreadID == self) continue;
         if (count == handles.size()) { ok = false; break; }
         HANDLE thread = OpenThread(THREAD_SUSPEND_RESUME | THREAD_GET_CONTEXT, FALSE, item.th32ThreadID);
+        if (!thread && GetLastError() == ERROR_INVALID_PARAMETER) continue; // Exited since the snapshot.
         if (!thread) { ok = false; break; }
         handles[count++] = thread;
     } while (Thread32Next(snapshot, &item));
@@ -531,7 +476,8 @@ static int sa_range_apply(bool extended) {
         if (!ok) break;
     }
     if (ok) f23radar::saRangeWrite(base, extended);
-    for (size_t i = 0; i < opened; ++i) {
+    // Undo in reverse: two patches share a page, and the first saved value is the original protection.
+    for (size_t i = opened; i-- > 0;) {
         const auto& p = f23radar::saRangePatches[i];
         DWORD unused = 0;
         ok = VirtualProtect(base + p.rva, p.valueOffset + p.valueSize, protect[i], &unused) != FALSE && ok;
@@ -541,11 +487,17 @@ static int sa_range_apply(bool extended) {
     for (size_t i = 0; i < count; ++i) CloseHandle(handles[i]);
     return ok && f23radar::saRangeState(base) == (extended ? 2 : 1) ? 1 : -51;
 }
+// A thread can exit while the others are being paused. Try again before giving up.
+static int sa_range_apply(bool extended) {
+    int result = sa_range_attempt(extended);
+    for (int i = 0; i < 4 && result == -51; ++i) { Sleep(1); result = sa_range_attempt(extended); }
+    return result;
+}
 static void install_launch_zone() {
     auto runtime = GetModuleHandleW(L"Weapons.dll");
     const auto base = hornetBase.load();
     launchZoneStatus = -40;
-    if (!base || !matches(runtime, "cec2879a0f6ed4162a04547633f8e027c8d6e9946168169dbfb40903cca66f0d")) return;
+    if (!base || !matches(runtime, f23radar::build::Weapons)) return;
     stockLaunchZone = symbol<LaunchZoneFunction>(runtime,
         "?DLZ@@YAXPEAURocket_Const@@MMMMAEBVVec3f@osg@@11AEAM22@Z");
     globalInfoAddress = reinterpret_cast<void**>(GetProcAddress(GetModuleHandleW(L"WorldGeneral.dll"),
@@ -564,46 +516,18 @@ static void install_launch_zone() {
 static SRWLOCK payloadLock = SRWLOCK_INIT;
 static std::atomic<void*> payloadSeen{nullptr};
 static uintptr_t* patchedTable = nullptr;
-static char vtableNote[200] = "payload vtable not seen";
-static void import_refused(uintptr_t rva, uintptr_t actual, uintptr_t expected) {
-    HMODULE owner{};
-    wchar_t path[MAX_PATH]{};
-    char name[64] = "unknown";
-    if (GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
-            reinterpret_cast<LPCWSTR>(actual), &owner) && GetModuleFileNameW(owner, path, MAX_PATH)) {
-        const wchar_t* base = std::wcsrchr(path, L'\\');
-        WideCharToMultiByte(CP_UTF8, 0, base ? base + 1 : path, -1, name, sizeof(name) - 1, nullptr, nullptr);
-    }
-    std::snprintf(vtableNote, sizeof(vtableNote), "import +%llx refused: actual=%llx (%s+%llx) expected=%llx",
-        static_cast<unsigned long long>(rva), static_cast<unsigned long long>(actual), name,
-        static_cast<unsigned long long>(actual - reinterpret_cast<uintptr_t>(owner)),
-        static_cast<unsigned long long>(expected));
-}
-static void describe_vtable(uintptr_t* table) {
-    HMODULE owner{};
-    wchar_t path[MAX_PATH]{};
-    char name[96] = "unknown";
-    if (GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
-            reinterpret_cast<LPCWSTR>(table), &owner) && GetModuleFileNameW(owner, path, MAX_PATH)) {
-        const wchar_t* base = std::wcsrchr(path, L'\\');
-        WideCharToMultiByte(CP_UTF8, 0, base ? base + 1 : path, -1, name, sizeof(name) - 1, nullptr, nullptr);
-    }
-    std::snprintf(vtableNote, sizeof(vtableNote), "payload vtable %s+0x%llx", name,
-        static_cast<unsigned long long>(reinterpret_cast<uintptr_t>(table) - reinterpret_cast<uintptr_t>(owner)));
-}
 static void patch_payload(void* payload) {
     if (payload == payloadSeen.load() || !accessible(payload, 8)) return;
     ExclusiveLock guard(&payloadLock);
     payloadSeen.store(payload);
     auto table = field<uintptr_t*>(payload, 0);
     if (table == patchedTable) { if (aliasStatus.load() == 3) aliasStatus.store(1); return; }
-    if (patchedTable) { std::snprintf(vtableNote, sizeof(vtableNote), "second payload class refused"); return; }
+    if (patchedTable) return;   // a second payload class is refused
     auto stationSlot = table + f23radar::payloadStationTypeSlot / 8;
     auto containerSlot = table + f23radar::payloadContainerTypeSlot / 8;
     if (!accessible(stationSlot, 8) || !accessible(containerSlot, 8)
         || !accessible(reinterpret_cast<void*>(*stationSlot), 1)
         || !accessible(reinterpret_cast<void*>(*containerSlot), 1)) { aliasStatus.store(-22); return; }
-    describe_vtable(table);
     stockStationType = reinterpret_cast<PayloadTypeFunction>(*stationSlot);
     stockContainerType = reinterpret_cast<PayloadTypeFunction>(*containerSlot);
     if (!stationTypeHook.prepare(stationSlot, *stationSlot, reinterpret_cast<void*>(&alias_station_type))
@@ -647,10 +571,7 @@ static int install_hornet_imports(uintptr_t base) {
                      {f23radar::importDescriptorByType, address(stockDescriptorByType)},
                      {f23radar::importSidewinderNew, address(stockSidewinderNew)}}) {
         if (pair.first == f23radar::importCurrentPayload && viaExport) continue;
-        if (*slot(pair.first) != pair.second) {
-            import_refused(pair.first, *slot(pair.first), pair.second);
-            return -23;
-        }
+        if (*slot(pair.first) != pair.second) return -23;
     }
     if ((!viaExport && !payloadHook.prepare(slot(f23radar::importCurrentPayload), address(currentPayload),
             reinterpret_cast<void*>(&hooked_c_payload)))
@@ -726,16 +647,17 @@ static float block2_lock_distance(const void* seeker, void* object) {
         if (const void* type = movingObjectType(object)) {
             const auto candidate = field<f23radar::WsType>(type, 0);
             if (f23radar::rejectDecoy(parent, aliasPairs[1].project, candidate)) {
-                ++decoyRejects;
                 return 0.0f;
             }
             if (f23radar::rejectMissile(parent, aliasPairs[1].project, candidate)) {
-                ++missileRejects;
                 return 0.0f;
             }
+            if (f23radar::blockIISeeker(parent, aliasPairs[1].project) && f23radar::aircraftType(candidate)
+                && holderCoalition && objectCoalition
+                && f23radar::rejectFriendly(parent, aliasPairs[1].project, candidate,
+                    holderCoalition(), objectCoalition(object))) return 0.0f;
             if (f23radar::rejectUndesignated(parent, aliasPairs[1].project, object,
                     designatedAircraft.load())) {
-                ++designationRejects;
                 return 0.0f;
             }
         }
@@ -765,7 +687,6 @@ static float block2_relock_probability(void* candidate, void* current, const flo
         const auto missile = reinterpret_cast<const char*>(position) - f23radar::missilePositionOffset;
         if (f23radar::rejectDecoy(field<f23radar::WsType>(missile, objectTypeOffset), aliasPairs[1].project,
                 field<f23radar::WsType>(candidate, objectTypeOffset))) {
-            ++flightDecoyRejects;
             return 0.0f;
         }
     }
@@ -793,14 +714,16 @@ static int early_install() {
     auto cockpit = GetModuleHandleW(L"CockpitBase.dll"), weapons = GetModuleHandleW(L"WeaponsBase.dll");
     auto blocks = GetModuleHandleW(L"WeaponBlocks.dll"), weaponRuntime = GetModuleHandleW(L"Weapons.dll");
     auto world = GetModuleHandleW(L"WorldGeneral.dll");
-    if (!cockpit || !weapons || !blocks || !weaponRuntime || !world) return -20;
-    if (!matches(cockpit, "23ecd629df3e4be52b66ca644c3cd0dba995b2bbcd25d59c69fb00efd85c43bc")
-        || !matches(weapons, "39f23ea363f9939b7684bd760217609456b6fddbe491c524a748a0d3233a6082")
-        || !matches(blocks, "0df5cb0b27956df87294f6937b150b7fc13e2503b639593ea24917f98569f393")
-        || !matches(weaponRuntime, "cec2879a0f6ed4162a04547633f8e027c8d6e9946168169dbfb40903cca66f0d")
-        || !matches(world, "248fc28883d6c18b5d2d0f7f86ed472aeacc8613e785ab6ec2be49de0c821188")) return -25;
+    auto objects = GetModuleHandleW(L"edObjects.dll");
+    if (!cockpit || !weapons || !blocks || !weaponRuntime || !world || !objects) return -20;
+    if (!matches(cockpit, f23radar::build::CockpitBase)
+        || !matches(weapons, f23radar::build::WeaponsBase)
+        || !matches(blocks, f23radar::build::WeaponBlocks)
+        || !matches(weaponRuntime, f23radar::build::Weapons)
+        || !matches(world, f23radar::build::WorldGeneral)
+        || !matches(objects, f23radar::build::edObjects)) return -25;
     const auto path = expected_hornet_path();
-    if (path.empty() || !file_matches(path.c_str(), "6d96295d7cd23ae911b863a4b37d87c94cd5e160db0c5535eb69abf520e2273f"))
+    if (path.empty() || !file_matches(path.c_str(), f23radar::build::FA18C))
         return -25;
     weaponResourceName = symbol<decltype(weaponResourceName)>(weaponRuntime,
         "?weaponGetUniqueResourceName@@YA?AV?$basic_string_view@DU?$char_traits@D@std@@@std@@AEBVwsType@@@Z");
@@ -858,25 +781,21 @@ static void try_profile() {
     auto access = [](const void* p, size_t n, bool w) { return accessible(p, n, w); };
     // Native wsType key: level1-3 bytes at +0..+2, level4 uint16 at +4.
     const unsigned char keyStock[8] = {4,4,7,0,106,0,0,0};
-    {
-        // The independent MALICE type is known once the Hornet has asked about an F-23B station.
-        if (!aliasPairs[0].project) { --profileAttempts; return; }
-        const f23radar::WsType keyMalice{4, 4, 7, 0, aliasPairs[0].project, 0};
-        void* malice = lookup(&keyMalice);
-        if (!malice || !f23radar::schemeBlock(malice, 0xd8, "sensor", access)) { profileStatus = -1; return; }
-        void* stock = lookup(keyStock);
-        if (!stock) stock = f23radar::findAmmunition(reinterpret_cast<const void*>(lookup), 106, access);
-        int count = 0;
-        const auto weaponBlocks = reinterpret_cast<uintptr_t>(GetModuleHandleW(L"WeaponBlocks.dll"));
-        const int plan = f23radar::planMaliceProfile(malice, stock, weaponBlocks, profilePatches, count, access);
-        if (plan == 1) {
-            malice_energy::start(malice, stock);
-            profileCount = count; f23radar::applyProfile(profilePatches, count, true);
-        }
-        profileStatus = plan;
-        return;
+    // The independent MALICE type is known once the Hornet has asked about an F-23B station.
+    if (!aliasPairs[0].project) { --profileAttempts; return; }
+    const f23radar::WsType keyMalice{4, 4, 7, 0, aliasPairs[0].project, 0};
+    void* malice = lookup(&keyMalice);
+    if (!malice || !f23radar::schemeBlock(malice, 0xd8, "sensor", access)) { profileStatus = -1; return; }
+    void* stock = lookup(keyStock);
+    if (!stock) stock = f23radar::findAmmunition(reinterpret_cast<const void*>(lookup), 106, access);
+    int count = 0;
+    const auto weaponBlocks = reinterpret_cast<uintptr_t>(GetModuleHandleW(L"WeaponBlocks.dll"));
+    const int plan = f23radar::planMaliceProfile(malice, stock, weaponBlocks, profilePatches, count, access);
+    if (plan == 1) {
+        malice_energy::start(malice, stock);
+        profileCount = count; f23radar::applyProfile(profilePatches, count, true);
     }
-    profileStatus = -1;
+    profileStatus = plan;
 }
 static void rank_tracks(void* mc) {
     // Remember the mission computer that feeds the F-23B radar; the MSI vector lives there.
@@ -906,7 +825,8 @@ static int close_owner(lua_State* L) {
 }
 static int update(lua_State* L) {
     // Reserve all result slots before writing them. Lua guarantees room for one failure status.
-    if (!checkStack(L, 28)) { pushNumber(L, -5); return 1; }
+    // RadarUpgrade.lua reads the results by position; change both together.
+    if (!checkStack(L, 18)) { pushNumber(L, -5); return 1; }
     int status = -1;
     unsigned targetID=0;
     int side=-1;
@@ -927,7 +847,7 @@ static int update(lua_State* L) {
                 auto responder = field<uintptr_t>(context, 0x100);
                 auto radar = reinterpret_cast<void*>(responder >= 0xb8 ? responder - 0xb8 : 0);
                 if (accessible(radar, f23radar::radarSize, true)
-                    && field<uintptr_t>(radar, 0) == module + 0x7835f8
+                    && field<uintptr_t>(radar, 0) == module + f23radar::radarVtable
                     && field<void*>(radar, 0x18) == context) {
                     if (supportRadar.exchange(radar) != radar) supportMc.store(nullptr);
                     const void* targetObject = nullptr;
@@ -945,7 +865,7 @@ static int update(lua_State* L) {
                     if (accessible(model, f23radar::modelSize, true) && accessible(mode, 16)
                         && field<void*>(mode, 8) == radar) {
                         auto vtable = field<uintptr_t>(mode, 0);
-                        bool search = vtable == module + 0x784188 || vtable == module + 0x784458;
+                        bool search = vtable == module + f23radar::searchModeVtableA || vtable == module + f23radar::searchModeVtableB;
                         status = tune.update(radar, model, search);
                         if (search && status >= 0 && toBoolean(L, 1)) owner = radar;
                     }
@@ -963,47 +883,20 @@ static int update(lua_State* L) {
     pushNumber(L, cueValid ? cueEl : 0);
     pushNumber(L, cueValid ? 1 : 0);
     pushNumber(L, supportInstalled ? 1 : 0);
-    pushNumber(L, static_cast<double>(supportGrants.load()));
-    pushNumber(L, supportLast.load());
     try_profile();
     pushNumber(L, profileStatus);
-    char line[256];
-    if (modelTime && supportDiag.nextLine(modelTime(), line, sizeof(line))) pushString(L, line);
-    else pushNil(L);
     pushNumber(L, aliasStatus.load());
     pushNumber(L, aliasPairs[0].project);
     pushNumber(L, aliasPairs[1].project);
-    char aliasLine[540];
-    std::snprintf(aliasLine, sizeof(aliasLine),
-        "status=%d fa18=%u/%u cockpit=%u/%u other=%u/%u last_type=%08x classified=%d hornet=%llx; %s; resource=%s",
-        aliasStatus.load(), aliasCalls[CallerHornet].load(), aliasHits[CallerHornet].load(),
-        aliasCalls[CallerCockpit].load(), aliasHits[CallerCockpit].load(),
-        aliasCalls[CallerOther].load(), aliasHits[CallerOther].load(), aliasLastType.load(), classifiedCount,
-        static_cast<unsigned long long>(hornetBase.load()), vtableNote, classifiedName);
-    pushString(L, aliasLine);
-    {
-        ExclusiveLock guard(&launchLogLock);
-        if (launchLine[0]) { pushString(L, launchLine); launchLine[0] = 0; }
-        else pushNil(L);
-    }
     pushNumber(L, malice_energy::status);
     std::string energyMessage;
     if (malice_energy::nextMessage(energyMessage)) pushString(L, energyMessage.c_str());
     else pushNil(L);
-    pushString(L, malice_energy::diagnostics().c_str());
     pushNumber(L, saRangeStatus);
     pushNumber(L, decoyStatus);
-    pushNumber(L, static_cast<double>(decoyRejects.load()));
     pushNumber(L, flightDecoyStatus);
-    pushNumber(L, static_cast<double>(flightDecoyRejects.load()));
-    pushNumber(L, static_cast<double>(missileRejects.load()));
-    pushNumber(L, static_cast<double>(designationRejects.load()));
-    unsigned harmBayMask = 0;
-    if (supported && aliasStatus.load() == 1) {
-        bool found[3]; scan_payload(found, &harmBayMask);
-    }
-    pushNumber(L, harmBayMask);
-    return 28;
+    pushNumber(L, launchZoneStatus);
+    return 18;
 }
 extern "C" __declspec(dllexport) int luaopen_f23b_radar(lua_State* L) {
     auto lua = GetModuleHandleW(L"lua.dll");
@@ -1029,11 +922,10 @@ extern "C" __declspec(dllexport) int luaopen_f23b_radar(lua_State* L) {
     supportRadar.store(nullptr);
     supportMc.store(nullptr);
     ++generation;
-    launchLogTime = -1e9;
-    supported = matches(GetModuleHandleW(L"FA18C.dll"), "6d96295d7cd23ae911b863a4b37d87c94cd5e160db0c5535eb69abf520e2273f")
-        && matches(GetModuleHandleW(L"CockpitBase.dll"), "23ecd629df3e4be52b66ca644c3cd0dba995b2bbcd25d59c69fb00efd85c43bc")
-        && matches(GetModuleHandleW(L"edObjects.dll"), "aa00d603f7ca0db7079f936aeb1e826daf9384ef58634fa277e06cd9fa9a97c9")
-        && matches(GetModuleHandleW(L"WorldGeneral.dll"), "248fc28883d6c18b5d2d0f7f86ed472aeacc8613e785ab6ec2be49de0c821188");
+    supported = matches(GetModuleHandleW(L"FA18C.dll"), f23radar::build::FA18C)
+        && matches(GetModuleHandleW(L"CockpitBase.dll"), f23radar::build::CockpitBase)
+        && matches(GetModuleHandleW(L"edObjects.dll"), f23radar::build::edObjects)
+        && matches(GetModuleHandleW(L"WorldGeneral.dll"), f23radar::build::WorldGeneral);
     holderCoalition=symbol<int(*)()>(GetModuleHandleW(L"CockpitBase.dll"),"?getHolderCoalition@HumanRadiosKeeper@cockpit@@SA?AW4wcCoalitionName@@XZ");
     objectCoalition=symbol<int(*)(const void*)>(GetModuleHandleW(L"WorldGeneral.dll"),"?Coalition@MovingObject@@QEBA?BW4wcCoalitionName@@XZ");
     registryAddress=reinterpret_cast<void**>(GetProcAddress(GetModuleHandleW(L"edObjects.dll"),"?instance@RegisterManager@@2PEAV1@EA"));
@@ -1060,10 +952,10 @@ extern "C" __declspec(dllexport) int luaopen_f23b_radar(lua_State* L) {
             const auto function = module + f23radar::nativeTracking;
             auto slot = reinterpret_cast<uintptr_t*>(module + f23radar::trackingSlot);
             nativeTrackingFunction = reinterpret_cast<f23radar::TrackingFunction>(function);
-            weaponsSupported = matches(GetModuleHandleW(L"WeaponsBase.dll"), "39f23ea363f9939b7684bd760217609456b6fddbe491c524a748a0d3233a6082")
-                && matches(GetModuleHandleW(L"WeaponBlocks.dll"), "0df5cb0b27956df87294f6937b150b7fc13e2503b639593ea24917f98569f393");
+            weaponsSupported = matches(GetModuleHandleW(L"WeaponsBase.dll"), f23radar::build::WeaponsBase)
+                && matches(GetModuleHandleW(L"WeaponBlocks.dll"), f23radar::build::WeaponBlocks);
             malice_energy::nativeSupported = weaponsSupported
-                && matches(GetModuleHandleW(L"blocksim.dll"), "92a28d45c065db7f552b305c34ecb7283c0d00c3a1878f712d85d1d37f7b7a8e");
+                && matches(GetModuleHandleW(L"blocksim.dll"), f23radar::build::blocksim);
             try_profile();
             supportInstalled = accessible(reinterpret_cast<void*>(function), sizeof(entry))
                 && std::memcmp(reinterpret_cast<void*>(function), entry, sizeof(entry)) == 0
@@ -1086,10 +978,10 @@ extern "C" __declspec(dllexport) int luaopen_f23b_primary(lua_State* L) {
     pushNumber = symbol<void(*)(lua_State*, double)>(lua, "lua_pushnumber");
     pushFunction = symbol<void(*)(lua_State*, LuaFunction, int)>(lua, "lua_pushcclosure");
     if (!pushNumber || !pushFunction) return 0;
-    if (!matches(GetModuleHandleW(L"FA18C.dll"), "6d96295d7cd23ae911b863a4b37d87c94cd5e160db0c5535eb69abf520e2273f")
-        || !matches(GetModuleHandleW(L"CockpitBase.dll"), "23ecd629df3e4be52b66ca644c3cd0dba995b2bbcd25d59c69fb00efd85c43bc")
-        || !matches(GetModuleHandleW(L"edObjects.dll"), "aa00d603f7ca0db7079f936aeb1e826daf9384ef58634fa277e06cd9fa9a97c9")
-        || !matches(GetModuleHandleW(L"WorldGeneral.dll"), "248fc28883d6c18b5d2d0f7f86ed472aeacc8613e785ab6ec2be49de0c821188")) return 0;
+    if (!matches(GetModuleHandleW(L"FA18C.dll"), f23radar::build::FA18C)
+        || !matches(GetModuleHandleW(L"CockpitBase.dll"), f23radar::build::CockpitBase)
+        || !matches(GetModuleHandleW(L"edObjects.dll"), f23radar::build::edObjects)
+        || !matches(GetModuleHandleW(L"WorldGeneral.dll"), f23radar::build::WorldGeneral)) return 0;
     holderCoalition = symbol<int(*)()>(GetModuleHandleW(L"CockpitBase.dll"),
         "?getHolderCoalition@HumanRadiosKeeper@cockpit@@SA?AW4wcCoalitionName@@XZ");
     objectCoalition = symbol<int(*)(const void*)>(GetModuleHandleW(L"WorldGeneral.dll"),
@@ -1105,16 +997,4 @@ extern "C" __declspec(dllexport) int f23b_connect_weapons() {
     const int status = early_install();
     if (status < 0) aliasStatus.store(status);
     return status;
-}
-
-// Read-only lifecycle evidence. The test harness can inspect cleanup after a stock-cockpit transition.
-static int energy_diagnostics(lua_State* L) {
-    pushString(L, malice_energy::diagnostics().c_str()); return 1;
-}
-extern "C" __declspec(dllexport) int luaopen_f23b_energy_diag(lua_State* L) {
-    auto lua = GetModuleHandleW(L"lua.dll");
-    pushString = symbol<decltype(pushString)>(lua, "lua_pushstring");
-    pushFunction = symbol<decltype(pushFunction)>(lua, "lua_pushcclosure");
-    if (!pushString || !pushFunction) return 0;
-    pushFunction(L, energy_diagnostics, 0); return 1;
 }

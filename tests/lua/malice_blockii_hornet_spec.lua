@@ -60,7 +60,10 @@ assert(h.model=='F23B_AGM88G' and h.shape_table_data[1].name==h.name
 assert(h.M==270.75 and h.mass==h.M and h.fm.mass==h.M and h.Diam==190.5)
 assert(math.abs(h.fm.caliber-.1905)<1e-12 and math.abs(h.fm.S-.0286875)<1e-12)
 assert(h.boost.impulse==293.75 and h.march.impulse==257.5
-    and h.march.work_time==15 and h.t_marsh==12, 'HARM motor contract changed')
+    and h.march.work_time==60 and h.t_marsh==60
+    and h.boost.fuel_mass==70 and h.march.fuel_mass==71.25, 'HARM motor contract changed')
+assert(#h.fm.Cx0==21 and math.abs(h.fm.Cx0[1]-.359*.35)<1e-12 and math.abs(h.fm.Cx0[21]-.392*.35)<1e-12
+    and #h.fm.CxB==21 and math.abs(h.fm.CxB[8]-.0687*.35)<1e-12, 'HARM drag contract changed')
 assert(h.Nr_max==18 and h.autopilot.Areq_limit==21
     and h.seeker.op_time==280 and h.autopilot.op_time==280 and h.seeker.pos_memory_time==210)
 assert(h.D_max==151000 and h.Range_max==134000 and h.seeker.sens_far_dist==100000,
@@ -76,6 +79,7 @@ assert(harm_loadout and harm_loadout.Count==1 and harm_loadout.Weight==h.mass)
 assert(harm_loadout.attribute==h.wsTypeOfWeapon and harm_loadout.wsTypeOfWeapon==h.wsTypeOfWeapon)
 assert(math.abs(harm_loadout.Cx_pil-.00061875)<1e-12 and #harm_loadout.Elements==1
     and harm_loadout.Elements[1].ShapeName==h.model, 'HARM must remain a direct bay store')
+assert(not loads['{F23B-AGM88C-INTERNAL}'], 'the stock HARM is too long for the bay')
 local malice='{F23B-AIM424-MALICE}'
 local ir='{F23B-AIM9X-BLOCKII}'
 local amraam='{40EF17B7-F508-45de-8566-6FFECC0C1AB8}'
@@ -91,6 +95,8 @@ verbose_to_dmg_properties=function(t) return t end
 local aircraft
 add_aircraft=function(a) aircraft=a end
 dofile(root..'/F-23B.lua')
+assert(aircraft.IR_emission_coeff==.25 and aircraft.IR_emission_coeff_ab==.5, 'heat signature must stay below the Hornet')
+assert(aircraft.DTC==nil, 'no data cartridge files are supplied')
 local allowed={}
 for n,p in ipairs(aircraft.Pylons) do
     allowed[n]={}
@@ -101,9 +107,10 @@ for n,p in ipairs(aircraft.Pylons) do
             assert((n==2 or n==4 or n==6) and p[2]==1 and p[6].eject_dir[2]==-1)
             if n==2 then assert(choice.attach_point_position[1]==.15 and choice.attach_point_position[2]==-.095)
             else assert(choice.attach_point_position[1]==0 and choice.attach_point_position[2]==0) end
-            assert(#choice.forbidden==2)
+            assert(#choice.forbidden==4)
             local excluded={}
-            for _,rule in ipairs(choice.forbidden) do
+            for i=1,2 do
+                local rule=choice.forbidden[i]
                 assert(rule.station~=n and (rule.station==2 or rule.station==4 or rule.station==6))
                 assert(not excluded[rule.station]); excluded[rule.station]=true
                 assert(#rule.loadout==1 and rule.loadout[1]==amraam, 'must allow neighboring MALICE')
@@ -117,6 +124,40 @@ local harm='{F23B-AGM88G}'
 for _,n in ipairs({2,3,7}) do assert(allowed[n][harm]) end
 for _,n in ipairs({3,7}) do assert(not allowed[n][malice] and not allowed[n][amraam]) end
 for _,n in ipairs({4,6}) do assert(not allowed[n][harm]) end
+-- Internal strike stores. Nothing hangs outside, and the 167-inch stock HARM shape is not offered.
+local gbu38,gbu32='{GBU-38}','{GBU_32_V_2B}'
+for n=1,10 do
+    local bay=n==2 or n==3 or n==7
+    assert((allowed[n][gbu38] or false)==bay)
+    assert((allowed[n][gbu32] or false)==(n==3 or n==7))
+    assert(not allowed[n]['{B06DD79A-F21E-4EB9-BD9D-AB3844618C93}'], 'stock HARM shape does not fit the bay')
+end
+for _,n in ipairs({5,8,10}) do assert(#aircraft.Pylons[n][7]==1, 'unused station offers a store') end
+-- Exclusions hold whichever store is loaded first.
+local function excludes(n,store,station,other)
+    for _,choice in ipairs(aircraft.Pylons[n][7]) do
+        if choice.CLSID==store then
+            for _,rule in ipairs(choice.forbidden or {}) do
+                if rule.station==station then
+                    for _,clsid in ipairs(rule.loadout) do if clsid==other then return true end end
+                end
+            end
+        end
+    end
+    return false
+end
+for _,big in ipairs({gbu32}) do
+    for _,side in ipairs({3,7}) do
+        for _,n in ipairs({2,4,6}) do
+            for store in pairs(allowed[n]) do
+                if store~='<CLEAN>' then
+                    assert(excludes(side,big,n,store) and excludes(n,store,side,big),
+                        'large bomb exclusion missing: '..side..' '..n..' '..store)
+                end
+            end
+        end
+    end
+end
 local function check(p)
     local counts={}; local stations={}
     for index,row in pairs(p.pylons) do
@@ -124,6 +165,9 @@ local function check(p)
         assert(allowed[n] and allowed[n][row.CLSID], 'invalid payload station '..n)
         assert(not stations[n]); stations[n]=row.CLSID
         counts[row.CLSID]=(counts[row.CLSID] or 0)+1
+    end
+    for n,clsid in pairs(stations) do
+        for m,other in pairs(stations) do assert(not excludes(n,clsid,m,other), 'preset breaks a bay exclusion') end
     end
     if counts[malice] then assert(counts[malice]<=3 and not counts[amraam]) end
     return counts
@@ -139,6 +183,19 @@ assert(sead[harm]==3 and sead[malice]==2 and sead[ir]==2)
 local dead=check(presets[5])
 assert(presets[5].name=='DEAD' and presets[5].tasks[1]==29)
 assert(dead[harm]==3 and dead[malice]==2 and dead[ir]==2)
+-- Stock presets must hold no project weapon, so they work without the helper.
+local stock_ir='{5CE2FF2A-645A-4197-B48D-8720AC69394F}'
+for _,n in ipairs({1,9}) do assert(allowed[n][stock_ir]) end
+local stock_presets={[6]={[stock_ir]=2,[amraam]=3},[8]={[stock_ir]=2,[amraam]=2,[gbu38]=3},[9]={[stock_ir]=2,[gbu32]=2}}
+for index,expected in pairs(stock_presets) do
+    local counts=check(presets[index])
+    for id,count in pairs(counts) do assert(expected[id]==count, 'unexpected store in a stock preset') end
+    for id,count in pairs(expected) do assert(counts[id]==count, 'missing store in a stock preset') end
+end
+local strike=check(presets[7])
+assert(presets[7].name=='Strike' and strike[gbu38]==3 and strike[malice]==2 and strike[ir]==2)
+for i=7,9 do assert(presets[i].tasks[1]==32) end
+assert(#presets==9)
 if arg[1] then
     dofile(arg[1]); local players=0
     for _,c in pairs(mission.coalition) do
@@ -154,4 +211,4 @@ if arg[1] then
     end
     assert(players==1)
 end
-print('OFFLINE PASS: MALICE and Block II integration, HARM definition and SEAD stations, regular AMRAAM preset')
+print('OFFLINE PASS: MALICE and Block II integration, HARM definition and SEAD stations, regular AMRAAM preset, internal strike stores and exclusions')

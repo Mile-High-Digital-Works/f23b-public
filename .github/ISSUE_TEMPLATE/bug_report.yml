@@ -7,12 +7,12 @@ body:
     attributes:
       label: Release
       description: Use the name or date shown on the GitHub release page.
-      placeholder: v1.6
+      placeholder: v1.6.2
   - type: input
     id: dcs-version
     attributes:
       label: DCS version
-      placeholder: 2.9.33.31054.1
+      placeholder: 2.9.34.31370
   - type: textarea
     id: problem
     attributes:

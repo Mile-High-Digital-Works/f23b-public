@@ -7,11 +7,10 @@ import sys
 source, output = map(Path, sys.argv[1:])
 loader = (source / 'native_loader.cpp').read_text()
 loader = loader.replace('#include "names.hpp"', '#include "names.hpp"\nFARPROC f23b_select_callback(const char*, FARPROC);')
-anchor = '    note("resolved all "'
-assert anchor in loader
-loader = loader.replace(anchor, '    for (std::size_t i = 0; i < count; ++i) callbacks[i] = f23b_select_callback(names[i], callbacks[i]);\n' + anchor)
-loader = loader.replace('zero force modification', 'experimental independent force/moment outputs with native system callbacks')
-loader = loader.replace('F23B_NATIVE_FORWARD_TRACE', 'F23B_FORCE_BRIDGE_TRACE')
+# Select the project callbacks straight after the loop that loads the native ones.
+anchor = 'throw std::runtime_error("Native callback contract mismatch");\n    }\n'
+assert loader.count(anchor) == 1
+loader = loader.replace(anchor, anchor + '    for (std::size_t i = 0; i < count; ++i) callbacks[i] = f23b_select_callback(names[i], callbacks[i]);\n')
 (output / 'loader.cpp').write_text(loader)
 definition = output / 'exports.def'
 definition.write_text(definition.read_text().replace('LIBRARY F23B_NativeForward', 'LIBRARY F23B_ForceBridge'))

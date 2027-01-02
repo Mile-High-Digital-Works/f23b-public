@@ -4,6 +4,7 @@
 #include <FM/wHumanCustomPhysicsAPI.h>
 #include "../flight-core/bridge_model.hpp"
 #include "../flight-core/bridge_context.hpp"
+#include "ground_contact.hpp"
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -20,13 +21,24 @@ struct RuntimeState {
     perf::Output output;
     perf::Vec3 world_position{},world_velocity{};
     std::array<double,3> suspension_compression{};
+    f23b::bridge::GroundContact contact;
     std::array<std::array<bool,2>,3> held_axis_keys{};
+    // Native key releases remain due even when pedals take over adapter yaw.
+    std::array<bool,2> native_pedal_keys{};
+    bool speedbrake_missing{};
+    double speedbrake_gap_s{};
     std::array<double,2> engine_correction_throttle{};
-    double internal_fuel_kg{},keyboard_throttle_rate{};
+    double internal_fuel_kg{};
+    // Left and right lever movement from held throttle keys: +1 increase, -1 decrease.
+    std::array<double,2> keyboard_throttle_rate{};
     double surface_m{};
     bool altitude_valid{},surface_valid{},attitude_valid{};
 };
 RuntimeState runtime;
+// Keep in sync with Input/F-23B/keyboard/default.lua. Silence is also normal
+// for a steady axis. Only an explicit pilot command releases all three axes.
+constexpr int kCenterAxesCommand=9091;
+bool center_axes_pressed(float value) {return std::isfinite(value)&&value>0;}
 bool unlimited_fuel{};
 double finite_or(double value,double fallback=0) {return std::isfinite(value)?value:fallback;}
 void reset_adapter(bool ground) {
@@ -78,6 +90,16 @@ void own_ed_fm_set_current_state_body_axis(double,double ay,double,double vx,dou
 void own_ed_fm_set_command(int command,float value) {
     if(!std::isfinite(value))return;
     auto& i=runtime.input;
+    if(command==kCenterAxesCommand) {
+        if(center_axes_pressed(value)) {
+            runtime.held_axis_keys={};
+            runtime.native_pedal_keys={};
+            i.pitch=i.roll=i.yaw=0.;
+            i.analog_pitch=i.analog_roll=i.analog_yaw=false;
+            runtime.keyboard_throttle_rate={};
+        }
+        return;
+    }
     // SDK axis contract, confirmed by the recorded card and bridge unit test.
     double* axes[]={&i.pitch,&i.roll,&i.yaw};
     bool* analog[]={&i.analog_pitch,&i.analog_roll,&i.analog_yaw};
@@ -88,14 +110,15 @@ void own_ed_fm_set_command(int command,float value) {
     }
     if(command>=2004&&command<=2006) {
         const double throttle=std::clamp((1.-value)*.5,0.,1.);
-        if(command!=2006)i.throttle_left=throttle;
-        if(command!=2005)i.throttle_right=throttle;
-        runtime.keyboard_throttle_rate=0;return;
+        if(command!=2006){i.throttle_left=throttle;runtime.keyboard_throttle_rate[0]=0;}
+        if(command!=2005){i.throttle_right=throttle;runtime.keyboard_throttle_rate[1]=0;}
+        return;
     }
     // Twelve standard keyboard start/stop commands: two directions per axis.
     if(command>=193&&command<=204) {
         const int slot=command-193,axis=slot/4,direction=(slot%4)/2;
         const bool pressed=slot%2==0;
+        if(axis==2)runtime.native_pedal_keys[direction]=pressed;
         auto& held=runtime.held_axis_keys[axis];
         if(held[direction]==pressed)return;
         held[direction]=pressed;
@@ -104,11 +127,14 @@ void own_ed_fm_set_command(int command,float value) {
         *axes[axis]=held[active]?(active==0?-1.:1.)*(axis==2?-1.:1.):0.;
         *analog[axis]=false;return;
     }
-    if(command==1032||command==1033||command==1034) {
-        runtime.keyboard_throttle_rate=command==1032?1.:(command==1033?-1.:0.);return;
+    // Keyboard throttle: increase, decrease, stop for both levers (1032-1034),
+    // the left lever (1035-1037) and the right lever (1038-1040).
+    if(command>=1032&&command<=1040) {
+        const int levers=(command-1032)/3,action=(command-1032)%3;
+        const double rate=action==0?1.:(action==1?-1.:0.);
+        if(levers!=2)runtime.keyboard_throttle_rate[0]=rate;
+        if(levers!=1)runtime.keyboard_throttle_rate[1]=rate;
     }
-    if(command==74)i.wheel_brake=true;
-    else if(command==75)i.wheel_brake=false;
 }
 void own_ed_fm_simulate(double dt) {
     // Pair this step's SDK samples here. The surface can arrive before the atmosphere.
@@ -119,13 +145,11 @@ void own_ed_fm_simulate(double dt) {
     if(!std::isfinite(dt)||dt<0){runtime.output={};return;}
     const int steps=std::max(1,static_cast<int>(std::ceil(std::min(dt,1.)/.02)));
     const double h=std::min(dt,1.)/steps;
-    runtime.body.weight_on_wheels=std::any_of(runtime.suspension_compression.begin(),runtime.suspension_compression.end(),[](double c){return c>0;});
+    runtime.body.weight_on_wheels=runtime.contact.update(runtime.suspension_compression,std::min(dt,1.));
     for(int k=0;k<steps;++k) {
-        if(runtime.keyboard_throttle_rate!=0) {
-            const double delta=.2*h*runtime.keyboard_throttle_rate;
-            runtime.input.throttle_left=std::clamp(runtime.input.throttle_left+delta,0.,1.);
-            runtime.input.throttle_right=std::clamp(runtime.input.throttle_right+delta,0.,1.);
-        }
+        const auto& rate=runtime.keyboard_throttle_rate;
+        runtime.input.throttle_left=std::clamp(runtime.input.throttle_left+.2*h*rate[0],0.,1.);
+        runtime.input.throttle_right=std::clamp(runtime.input.throttle_right+.2*h*rate[1],0.,1.);
         runtime.output=runtime.model.step(h,runtime.atmosphere,runtime.mass,runtime.body,runtime.input);
     }
 }
@@ -137,7 +161,9 @@ void own_ed_fm_add_local_moment(double& x,double& y,double& z) {
     const auto& m=runtime.output.moment_n_m;x=m.x;y=m.y;z=m.z;
 }
 void own_ed_fm_suspension_feedback(int index,const ed_fm_suspension_info* info) {
-    if(info&&index>=0&&index<3&&std::isfinite(info->struct_compression))runtime.suspension_compression[index]=info->struct_compression;
+    if(!info||index<0||index>=3)return;
+    runtime.contact.sample(index,info->struct_compression,info->acting_force[1]);
+    if(std::isfinite(info->struct_compression))runtime.suspension_compression[index]=info->struct_compression;
 }
 void own_ed_fm_set_internal_fuel(double fuel) {runtime.internal_fuel_kg=std::max(0.,finite_or(fuel));}
 void own_ed_fm_refueling_add_fuel(double fuel) {runtime.internal_fuel_kg=std::max(0.,runtime.internal_fuel_kg+finite_or(fuel));}

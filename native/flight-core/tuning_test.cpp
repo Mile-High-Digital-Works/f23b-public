@@ -51,6 +51,30 @@ void check_recovery_path(const Parameters& p) {
     set_speed(299.99);check(recovery_switch(true,p,s),"recovery holds below 300 KIAS");
     set_speed(300.01);check(!recovery_switch(true,p,s),"recovery releases above 300 KIAS");
 }
+// The recovery pushes toward the ground. Past knife edge a push raises the path,
+// so it must leave the pilot's load alone.
+void check_recovery_direction(const Parameters& p) {
+    constexpr double rad=3.141592653589793/180.;
+    State s;
+    s.inertia={31087,240989,168771};s.mass=19000;s.density=sea_level_density;s.sound=340.294;
+    s.normal_g=1;s.alpha=5*rad;s.pitch=40*rad;
+    s.velocity_body=Vec3{std::cos(s.alpha),-std::sin(s.alpha),0}*(230/knots_per_m_s);
+    Input pull;pull.pitch=.3;
+    const auto load=[&](double pitch,double bank,bool active) {
+        s.pitch=pitch*rad;s.bank=bank*rad;s.recovery_active=active;return evaluate(p,s,pull).load_command;
+    };
+    s.pitch=40*rad;s.bank=180*rad;
+    check(recovery_switch(false,p,s),"inverted nose-high state reaches the recovery");
+    for(double bank : {0.,30.,-60.,80.})check(load(40,bank,true)<0&&load(40,bank,false)>1,"recovery unloads with lift above the horizon");
+    for(double bank : {90.,120.,-150.,180.})check(load(40,bank,true)==load(40,bank,false),"recovery leaves the pilot's pull alone past knife edge");
+    // A loop passes vertical by changing the bank angle by 180 degrees. The command must stay continuous.
+    double previous=load(85,0,true);
+    for(int i=1;i<=1000;++i) {
+        const double angle=85+i*.01;
+        const double next=angle<=90?load(angle,0,true):load(180-angle,180,true);
+        check(std::abs(next-previous)<.1,"recovery fades smoothly through vertical");previous=next;
+    }
+}
 int main() {
     const auto defaults=fitted_parameters();auto p=defaults;std::vector<std::string> log;
     check(!tuning::load("__no_such_f23b_tuning_directory__/F23B-tuning.json",p,log),"absent file");
@@ -88,6 +112,7 @@ int main() {
     zoom.weight_on_wheels=false;
     zoom.pitch=1.2;check(recovery_switch(false,defaults,zoom),"default core starts recovery with no preset");
     check_recovery_path(defaults);
+    check_recovery_direction(defaults);
     p=defaults;log.clear();check(tuning::apply(R"({"preset":"candidate-2"})",p,log),"candidate-2 comparison preset");
     check(!recovery_switch(true,p,zoom)&&!recovery_switch(false,p,zoom),"candidate-2 preset has no recovery controller");
     const double limit=50*3.141592653589793/180;

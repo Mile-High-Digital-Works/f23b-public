@@ -13,9 +13,10 @@ local profile = external_profile(
 local bridge_commands = dofile(
     folder .. "../../../Cockpit/ExteriorVisuals/BridgeCommands.lua")
 local bridge = dofile(folder .. "../bridge_profile.lua")
-local path = deviceName and (require("lfs").writedir()
-    .. "Config/Input/F-23B/keyboard/" .. deviceName .. ".diff.lua")
-local saved = path and loadfile(path)
-local diff = saved and saved()
-return bridge(profile, devices, hotas_commands, bridge_commands, diff and diff.keyDiffs,
-    diff and { path = path, diff = diff })
+-- Unbound so existing keyboard assignments remain intact. See kCenterAxesCommand.
+table.insert(profile.keyCommands, {
+    down = 9091, value_down = 1,
+    name = _("F-23B - Center stick and rudder (keep throttle)"),
+    category = { _("Flight Control") },
+})
+return bridge(profile, devices, hotas_commands, bridge_commands)
